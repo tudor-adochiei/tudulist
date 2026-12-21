@@ -243,8 +243,16 @@ await check("subtasks: add, tick and delete", async () => {
   await field.fill("Exercise 2");
   await button("Done").click();
   await saved("two subtasks", [["Exercise 1", false], ["Exercise 2", false]]);
+  // The page has not seen this tick when it sends its own.
+  const study = (await serverTasks()).find((task) => task.title === "Study maths")!;
+  const otherDevice = await fetch(`${API}/tasks/${study.id}/subtasks/${study.subtasks[1]!.id}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ done: true }),
+  });
+  assert.equal(otherDevice.status, 204);
   await checkbox("Subtask Exercise 1").click();
-  await saved("the finished subtask", [["Exercise 1", true], ["Exercise 2", false]]);
+  await saved("one tick from each device", [["Exercise 1", true], ["Exercise 2", true]]);
   await button("Delete subtask Exercise 2").click();
   await saved("the deleted subtask", [["Exercise 1", true]]);
 });

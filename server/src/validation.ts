@@ -14,6 +14,7 @@ import {
   type Recurrence,
   type Status,
   type Subtask,
+  type SubtaskPatch,
   type Task,
   type TaskPatch,
 } from "../../shared/types.ts";
@@ -108,7 +109,6 @@ const patchParsers: { [Field in keyof Required<TaskPatch>]: (value: unknown) => 
   notes: parseNotes,
   priority: parsePriority,
   tags: parseTags,
-  subtasks: parseSubtasks,
   category: parseCategory,
   status: parseStatus,
   recurrence: parseRecurrence,
@@ -170,10 +170,18 @@ function parseSubtasks(value: unknown): Subtask[] {
   return parseList(value, "subtasks").map(parseSubtask);
 }
 
-function parseSubtask(value: unknown): Subtask {
+export function parseSubtask(value: unknown): Subtask {
   const { id, title, done } = parseObject(value);
-  if (typeof done !== "boolean") throw new HttpError(400, "done must be true or false");
-  return { id: parseUuid(id, "id"), title: parseTitle(title), done };
+  return { id: parseUuid(id, "id"), title: parseTitle(title), done: parseBoolean(done, "done") };
+}
+
+export function parseSubtaskPatch(body: unknown): SubtaskPatch {
+  return { done: parseBoolean(parseObject(body).done, "done") };
+}
+
+function parseBoolean(value: unknown, name: string): boolean {
+  if (typeof value !== "boolean") throw new HttpError(400, `${name} must be true or false`);
+  return value;
 }
 
 function parseCategory(value: unknown): Category {

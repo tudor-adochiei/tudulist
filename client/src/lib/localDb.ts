@@ -1,10 +1,17 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
-import type { Task, TaskPatch } from "../../../shared/types.ts";
+import type { Subtask, Task, TaskPatch } from "../../../shared/types.ts";
 
 export type Change =
   | { type: "create"; task: Task }
+  | { type: "delete"; id: string }
+  | TaskEdit;
+
+/** A change to a task that stays; `id` is the task's. */
+type TaskEdit =
   | { type: "update"; id: string; patch: TaskPatch }
-  | { type: "delete"; id: string };
+  | { type: "addSubtask"; id: string; subtask: Subtask }
+  | { type: "tickSubtask"; id: string; subtaskId: string; done: boolean }
+  | { type: "deleteSubtask"; id: string; subtaskId: string };
 
 export interface OutboxEntry {
   key: number;
@@ -55,6 +62,24 @@ export function deleteOutboxEntry(db: LocalDb, key: number): Promise<void> {
   return db.delete("outbox", key);
 }
 
+function editTask(task: Task, edit: TaskEdit): Task {
+  switch (edit.type) {
+    case "update":
+      return { ...task, ...edit.patch };
+    case "addSubtask":
+      return { ...task, subtasks: [...task.subtasks, edit.subtask] };
+    case "tickSubtask":
+      return {
+        ...task,
+        subtasks: task.subtasks.map((subtask) =>
+          subtask.id === edit.subtaskId ? { ...subtask, done: edit.done } : subtask,
+        ),
+      };
+    case "deleteSubtask":
+      return { ...task, subtasks: task.subtasks.filter(({ id }) => id !== edit.subtaskId) };
+  }
+}
+
 async function changeTask(transaction: WriteTransaction, change: Change): Promise<void> {
   const tasks = transaction.objectStore("tasks");
   if (change.type === "create") {
@@ -64,7 +89,7 @@ async function changeTask(transaction: WriteTransaction, change: Change): Promis
   } else {
     const task = await tasks.get(change.id);
     if (!task) throw new Error("This task no longer exists.");
-    await tasks.put({ ...task, ...change.patch });
+    await tasks.put(editTask(task, change));
   }
 }
 

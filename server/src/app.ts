@@ -3,6 +3,7 @@ import { authRouter, requireUser } from "./auth.ts";
 import { botRouter } from "./bot.ts";
 import type { Collections } from "./db.ts";
 import { sharesRouter } from "./shares.ts";
+import { subtasksRouter } from "./subtasks.ts";
 import { tasksRouter } from "./tasks.ts";
 import { HttpError } from "./validation.ts";
 
@@ -10,7 +11,7 @@ export function createApp(collections: Collections, jwtSecret: string): Express 
   const app = express();
   app.use(express.json());
   app.use("/api/auth", authRouter(collections.users, jwtSecret));
-  app.use("/api/tasks", requireUser(jwtSecret), tasksRouter(collections));
+  app.use("/api/tasks", requireUser(jwtSecret), tasksRouter(collections), subtasksRouter(collections));
   app.use("/api/shares", requireUser(jwtSecret), sharesRouter(collections));
   app.use("/api/bot", requireUser(jwtSecret), botRouter(collections.tasks));
   app.use(() => {

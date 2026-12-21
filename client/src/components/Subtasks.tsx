@@ -1,19 +1,20 @@
 import { useState, type FormEvent } from "react";
-import { TITLE_MAX_LENGTH, type Subtask, type Task } from "../../../shared/types.ts";
+import { TITLE_MAX_LENGTH, type Task } from "../../../shared/types.ts";
+import type { TaskStore } from "../hooks/useTasks.ts";
 
 interface SubtasksProps {
   task: Task;
+  store: TaskStore;
   canEdit: boolean;
-  onChange: (subtasks: Subtask[]) => void;
 }
 
-export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
+export function Subtasks({ task, store, canEdit }: SubtasksProps) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
 
   function add() {
     if (title.trim() === "") return;
-    onChange([...task.subtasks, { id: crypto.randomUUID(), title: title.trim(), done: false }]);
+    store.addSubtask(task.id, title.trim());
     setTitle("");
   }
 
@@ -25,10 +26,6 @@ export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
   function finish() {
     add();
     setAdding(false);
-  }
-
-  function toggle(id: string) {
-    onChange(task.subtasks.map((subtask) => (subtask.id === id ? { ...subtask, done: !subtask.done } : subtask)));
   }
 
   return (
@@ -43,7 +40,7 @@ export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
                   aria-label={`Subtask ${subtask.title}`}
                   checked={subtask.done}
                   disabled={!canEdit}
-                  onChange={() => toggle(subtask.id)}
+                  onChange={() => store.tickSubtask(task.id, subtask.id, !subtask.done)}
                   className="size-4 shrink-0 accent-pen"
                 />
                 <span className={`min-w-0 break-words ${subtask.done ? "text-ink-soft line-through" : ""}`}>
@@ -54,7 +51,7 @@ export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
                 <button
                   type="button"
                   aria-label={`Delete subtask ${subtask.title}`}
-                  onClick={() => onChange(task.subtasks.filter(({ id }) => id !== subtask.id))}
+                  onClick={() => store.removeSubtask(task.id, subtask.id)}
                   className="size-10 shrink-0 rounded text-ink-soft hover:text-teacher"
                 >
                   ×

@@ -150,7 +150,7 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
           {task.notes && (
             <p className="col-span-full pr-3 pb-1 text-sm break-words whitespace-pre-wrap text-ink-soft">{task.notes}</p>
           )}
-          <Subtasks task={task} canEdit={canEdit} onChange={(subtasks) => store.update(task.id, { subtasks })} />
+          <Subtasks task={task} store={store} canEdit={canEdit} />
         </div>
       )}
     </li>

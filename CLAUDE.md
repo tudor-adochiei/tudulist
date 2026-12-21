@@ -17,7 +17,7 @@ The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SE
 ## Layout
 
 - `shared/types.ts`: types and constants used by both sides. The API contract lives here.
-- `server/src/`: `index.ts` starts, `app.ts` wires routes and the error handler, `db.ts` connects, then one file per resource: `auth.ts`, `tasks.ts`, `shares.ts`, `bot.ts`. `validation.ts` turns an unknown body into a typed value or throws a 400.
+- `server/src/`: `index.ts` starts, `app.ts` wires routes and the error handler, `db.ts` connects, then one file per resource: `auth.ts`, `tasks.ts`, `subtasks.ts`, `shares.ts`, `bot.ts`. `validation.ts` turns an unknown body into a typed value or throws a 400.
 - `client/src/lib/`: no React here. `api.ts` (fetch), `session.ts` (token), `localDb.ts` (IndexedDB), `sync.ts` (outbox), `dates.ts`, `recurrence.ts`, `position.ts`, `tags.ts`, `transfer.ts` (CSV and JSON).
 - `client/src/hooks/useTasks.ts`: the only way components read or change tasks.
 - `client/src/components/`: one component per file. `Workspace.tsx` switches between the list, `CalendarView` and `MatrixView`; the last two only read tasks.
@@ -34,6 +34,9 @@ Everything but `/api/auth/*` needs `Authorization: Bearer <jwt>`. Errors are alw
 | `POST /api/tasks` | `Task` | 201 `Task`; sending the same id again returns the stored task |
 | `PATCH /api/tasks/:id` | `TaskPatch` | 200 `Task` |
 | `DELETE /api/tasks/:id` | | 204, 404 |
+| `POST /api/tasks/:id/subtasks` | `Subtask` | 201 `Subtask`; sending the same id again adds nothing |
+| `PATCH /api/tasks/:id/subtasks/:subtaskId` | `SubtaskPatch` | 204, 404 |
+| `DELETE /api/tasks/:id/subtasks/:subtaskId` | | 204, 404 |
 | `GET /api/shares` | | 200 `Shares` |
 | `POST /api/shares` | `{ email, permission }` | 201 `Share`; the same email again changes the permission |
 | `DELETE /api/shares/:id` | | 204, owner only |
@@ -44,6 +47,8 @@ Everything but `/api/auth/*` needs `Authorization: Bearer <jwt>`. Errors are alw
 ## How changes travel
 
 Components call `useTasks`, which writes to IndexedDB and appends to the outbox, then `sync()` sends the outbox in order and reloads the list from the server. This is the only path, online or offline. A network failure leaves the outbox alone for the next try. A 4xx drops that entry and shows its error, so one bad change cannot block the rest.
+
+A new task carries its subtasks. After that, each one is added, ticked and deleted by its own change. Never send the whole list: it would undo what someone else just ticked.
 
 ## Conventions
 

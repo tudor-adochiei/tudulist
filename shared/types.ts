@@ -59,7 +59,10 @@ export interface Task extends TaskDraft {
   createdAt: string;
 }
 
-export type TaskPatch = Partial<TaskDraft & Pick<Task, "position">>;
+/** Subtasks are not here: each one is added, ticked and deleted by its own request. */
+export type TaskPatch = Partial<TaskFields & Pick<Task, "status" | "position">>;
+
+export type SubtaskPatch = Pick<Subtask, "done">;
 
 export interface Share {
   id: string;

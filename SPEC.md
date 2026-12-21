@@ -87,7 +87,7 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 
 Seen happening:
 
-- When two people, or two devices, tick different subtasks of the same task before their lists refresh, one tick is lost. Each change sends the whole `subtasks` list, so the last one wins (`Subtasks.tsx`).
+- When two people edit the same task at the same time, the last save wins for every field, because the edit form sends all of them (`TaskFields.tsx`). A new title can undo someone else's new priority.
 - A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
 - On a phone the add form fills most of the first screen, so the tasks start below it (`TaskForm.tsx`).
 
@@ -108,5 +108,6 @@ Found by reading the code; confirm them before changing anything:
 | Online and offline | One path: every change goes to IndexedDB and an outbox, then syncs | No second set of code for offline |
 | Task ids | UUIDs made in the browser | A task made offline keeps its id, and sending it twice cannot duplicate it |
 | Order | `position` is a number; a moved task gets the midpoint of its neighbours | One `PATCH` per move |
+| Subtasks | Each one is added, ticked and deleted by its own request | Two people can work on the same task without undoing each other |
 | Recurring tasks | Completing one adds the next occurrence | Works offline through the same path |
 | Client to API | Always `/api`, proxied by Vite in development and by Netlify in production | No CORS and no API address in the client |

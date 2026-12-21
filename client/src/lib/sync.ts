@@ -1,4 +1,13 @@
-import { ApiRequestError, createTask, deleteTask, fetchTasks, patchTask } from "./api.ts";
+import {
+  ApiRequestError,
+  createSubtask,
+  createTask,
+  deleteSubtask,
+  deleteTask,
+  fetchTasks,
+  patchSubtask,
+  patchTask,
+} from "./api.ts";
 import {
   type Change,
   type LocalDb,
@@ -27,9 +36,26 @@ function outcomeOf(error: unknown): SyncResult["outcome"] {
 }
 
 async function send(change: Change): Promise<void> {
-  if (change.type === "create") await createTask(change.task);
-  else if (change.type === "update") await patchTask(change.id, change.patch);
-  else await deleteTask(change.id);
+  switch (change.type) {
+    case "create":
+      await createTask(change.task);
+      break;
+    case "update":
+      await patchTask(change.id, change.patch);
+      break;
+    case "delete":
+      await deleteTask(change.id);
+      break;
+    case "addSubtask":
+      await createSubtask(change.id, change.subtask);
+      break;
+    case "tickSubtask":
+      await patchSubtask(change.id, change.subtaskId, { done: change.done });
+      break;
+    case "deleteSubtask":
+      await deleteSubtask(change.id, change.subtaskId);
+      break;
+  }
 }
 
 async function collectRefusal(refusals: string[], call: () => Promise<void>): Promise<void> {

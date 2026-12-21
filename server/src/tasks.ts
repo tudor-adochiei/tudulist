@@ -5,7 +5,8 @@ import { isDuplicateKey, type Collections, type TaskDocument } from "./db.ts";
 import { requirePermission } from "./shares.ts";
 import { HttpError, parseString, parseTask, parseTaskPatch } from "./validation.ts";
 
-export function tasksRouter({ tasks, shares }: Collections): Router {
+export function tasksRouter(collections: Collections): Router {
+  const { tasks, shares } = collections;
   const router = Router();
 
   router.get("/", async (req, res) => {
@@ -23,8 +24,7 @@ export function tasksRouter({ tasks, shares }: Collections): Router {
 
   router.patch("/:id", async (req, res) => {
     const patch = parseTaskPatch(req.body);
-    const { ownerId } = await findTask(tasks, req.params.id);
-    await requirePermission(shares, res.locals.userId, ownerId, "edit");
+    await requireEditableTask(collections, res.locals.userId, req.params.id);
     const updated = await tasks.findOneAndUpdate(
       { _id: req.params.id },
       { $set: patch },
@@ -35,13 +35,22 @@ export function tasksRouter({ tasks, shares }: Collections): Router {
   });
 
   router.delete("/:id", async (req, res) => {
-    const { ownerId } = await findTask(tasks, req.params.id);
-    await requirePermission(shares, res.locals.userId, ownerId, "edit");
+    await requireEditableTask(collections, res.locals.userId, req.params.id);
     await tasks.deleteOne({ _id: req.params.id });
     res.status(204).end();
   });
 
   return router;
+}
+
+/** Throws unless the task exists and this person may change it. */
+export async function requireEditableTask(
+  { tasks, shares }: Collections,
+  userId: string,
+  id: string,
+): Promise<void> {
+  const { ownerId } = await findTask(tasks, id);
+  await requirePermission(shares, userId, ownerId, "edit");
 }
 
 async function findTask(tasks: Collection<TaskDocument>, id: string): Promise<TaskDocument> {

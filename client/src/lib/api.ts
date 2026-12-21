@@ -5,6 +5,8 @@ import type {
   Session,
   Share,
   Shares,
+  Subtask,
+  SubtaskPatch,
   Task,
   TaskPatch,
 } from "../../../shared/types.ts";
@@ -69,6 +71,18 @@ export function patchTask(id: string, patch: TaskPatch): Promise<Task> {
 
 export function deleteTask(id: string): Promise<void> {
   return request("DELETE", `/tasks/${id}`);
+}
+
+export function createSubtask(taskId: string, subtask: Subtask): Promise<Subtask> {
+  return request("POST", `/tasks/${taskId}/subtasks`, subtask);
+}
+
+export function patchSubtask(taskId: string, subtaskId: string, patch: SubtaskPatch): Promise<void> {
+  return request("PATCH", `/tasks/${taskId}/subtasks/${subtaskId}`, patch);
+}
+
+export function deleteSubtask(taskId: string, subtaskId: string): Promise<void> {
+  return request("DELETE", `/tasks/${taskId}/subtasks/${subtaskId}`);
 }
 
 export function fetchShares(): Promise<Shares> {

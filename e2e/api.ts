@@ -1,7 +1,7 @@
 // Checks the API contract. Needs the API on :3000. Run: node e2e/api.ts
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { Session, Share, Shares, Task } from "../shared/types.ts";
+import type { Session, Share, Shares, Subtask, Task } from "../shared/types.ts";
 
 const API = "http://localhost:3000/api";
 const PASSWORD = "parola-buna-1";
@@ -70,6 +70,16 @@ async function titles(token: string, ownerId: string): Promise<string[]> {
   const reply = await call("GET", `/tasks?ownerId=${ownerId}`, token);
   assertStatus(reply, 200);
   return reply.body.map((task: Task) => task.title);
+}
+
+function makeSubtask(title: string): Subtask {
+  return { id: randomUUID(), title, done: false };
+}
+
+async function subtasksOf({ token, user }: Session, taskId: string): Promise<Subtask[]> {
+  const reply = await call("GET", `/tasks?ownerId=${user.id}`, token);
+  assertStatus(reply, 200);
+  return reply.body.find((task: Task) => task.id === taskId).subtasks;
 }
 
 let ana: Session;
@@ -169,6 +179,27 @@ await check("an unknown field in a change is refused (400)", async () => {
   assertRefused(await call("PATCH", `/tasks/${milk.id}`, ana.token, { colour: "red" }), 400);
 });
 
+await check("subtasks are added, ticked and deleted one at a time", async () => {
+  const task = makeTask(ana.user.id, "Pack", 9);
+  const [socks, map] = [makeSubtask("Socks"), makeSubtask("Map")];
+  const path = `/tasks/${task.id}/subtasks`;
+  assertStatus(await call("POST", "/tasks", ana.token, task), 201);
+  for (const subtask of [socks, map, socks]) assertStatus(await call("POST", path, ana.token, subtask), 201);
+  assertStatus(await call("PATCH", `${path}/${socks.id}`, ana.token, { done: true }), 204);
+  assert.deepEqual(await subtasksOf(ana, task.id), [{ ...socks, done: true }, map]);
+  assertStatus(await call("DELETE", `${path}/${map.id}`, ana.token), 204);
+  assert.deepEqual(await subtasksOf(ana, task.id), [{ ...socks, done: true }]);
+
+  assertRefused(await call("POST", path, ana.token, { ...map, title: " " }), 400);
+  assertRefused(await call("PATCH", `${path}/${socks.id}`, ana.token, { done: "yes" }), 400);
+  assertRefused(await call("PATCH", `/tasks/${task.id}`, ana.token, { subtasks: [] }), 400);
+  assertRefused(await call("PATCH", `${path}/${map.id}`, ana.token, { done: true }), 404);
+  assertRefused(await call("DELETE", `${path}/${map.id}`, ana.token), 404);
+  assertRefused(await call("POST", `/tasks/${randomUUID()}/subtasks`, ana.token, map), 404);
+  assert.deepEqual(await subtasksOf(ana, task.id), [{ ...socks, done: true }]);
+  assertStatus(await call("DELETE", `/tasks/${task.id}`, ana.token), 204);
+});
+
 await check("an unknown task is 404 on change and delete", async () => {
   assertRefused(await call("PATCH", `/tasks/${randomUUID()}`, ana.token, { title: "Nobody" }), 404);
   assertRefused(await call("DELETE", `/tasks/${randomUUID()}`, ana.token), 404);
@@ -187,6 +218,7 @@ await check("another person's list is closed (403)", async () => {
   assertRefused(await call("POST", "/tasks", dan.token, makeTask(ana.user.id, "Intruder", 9)), 403);
   assertRefused(await call("PATCH", `/tasks/${milk.id}`, dan.token, { title: "Intruder" }), 403);
   assertRefused(await call("DELETE", `/tasks/${milk.id}`, dan.token), 403);
+  assertRefused(await call("POST", `/tasks/${milk.id}/subtasks`, dan.token, makeSubtask("Intruder")), 403);
 });
 
 await check("sending someone else's task id does not show their task", async () => {
@@ -205,6 +237,12 @@ await check("a read share can list but not change (403)", async () => {
   assertRefused(await call("POST", "/tasks", dan.token, makeTask(ana.user.id, "Intruder", 9)), 403);
   assertRefused(await call("PATCH", `/tasks/${milk.id}`, dan.token, { title: "Intruder" }), 403);
   assertRefused(await call("DELETE", `/tasks/${milk.id}`, dan.token), 403);
+  const straw = makeSubtask("Straw");
+  assertStatus(await call("POST", `/tasks/${milk.id}/subtasks`, ana.token, straw), 201);
+  assertRefused(await call("POST", `/tasks/${milk.id}/subtasks`, dan.token, makeSubtask("Intruder")), 403);
+  assertRefused(await call("PATCH", `/tasks/${milk.id}/subtasks/${straw.id}`, dan.token, { done: true }), 403);
+  assertRefused(await call("DELETE", `/tasks/${milk.id}/subtasks/${straw.id}`, dan.token), 403);
+  assert.deepEqual(await subtasksOf(ana, milk.id), [straw]);
 });
 
 await check("both sides see the share", async () => {
@@ -222,6 +260,18 @@ await check("sharing again changes the permission: an edit share can change", as
   assertStatus(await call("PATCH", `/tasks/${milk.id}`, dan.token, { title: "Soy milk" }), 200);
   assertStatus(await call("POST", "/tasks", dan.token, makeTask(ana.user.id, "From Dan", 9)), 201);
   assert.deepEqual(await titles(ana.token, ana.user.id), ["Soy milk", "First", "Third", "From Dan"]);
+});
+
+await check("two people change different subtasks at the same moment, and every change stays", async () => {
+  const mine = ["Bread", "Eggs", "Rice"].map(makeSubtask);
+  const theirs = ["Salt", "Tea", "Soap"].map(makeSubtask);
+  const path = `/tasks/${milk.id}/subtasks`;
+  const add = (person: Session) => (subtask: Subtask) => call("POST", path, person.token, subtask);
+  const tick = (person: Session) => ({ id }: Subtask) => call("PATCH", `${path}/${id}`, person.token, { done: true });
+  for (const reply of await Promise.all([...mine.map(add(ana)), ...theirs.map(add(dan))])) assertStatus(reply, 201);
+  for (const reply of await Promise.all([...mine.map(tick(ana)), ...theirs.map(tick(dan))])) assertStatus(reply, 204);
+  const done = (await subtasksOf(ana, milk.id)).filter((subtask) => subtask.done).map(({ title }) => title);
+  assert.deepEqual(done.toSorted(), ["Bread", "Eggs", "Rice", "Salt", "Soap", "Tea"]);
 });
 
 await check("bad shares are refused (yourself, nobody, unknown permission)", async () => {

@@ -21,6 +21,9 @@ export interface TaskStore {
   remove(id: string): Promise<void>;
   /** Completing a recurring task also adds the next one. */
   setStatus(task: Task, status: Status): Promise<void>;
+  addSubtask(id: string, title: string): Promise<void>;
+  tickSubtask(id: string, subtaskId: string, done: boolean): Promise<void>;
+  removeSubtask(id: string, subtaskId: string): Promise<void>;
 }
 
 function draftNextOccurrence(task: Task): TaskDraft {
@@ -119,5 +122,9 @@ export function useTasks(session: Session, ownerId: string, onSignedOut: () => v
       const next = repeats ? await buildCreates(userId, ownerId, [draftNextOccurrence(task)]) : [];
       await change([{ type: "update", id: task.id, patch: { status } }, ...next]);
     },
+    addSubtask: (id, title) =>
+      change([{ type: "addSubtask", id, subtask: { id: crypto.randomUUID(), title, done: false } }]),
+    tickSubtask: (id, subtaskId, done) => change([{ type: "tickSubtask", id, subtaskId, done }]),
+    removeSubtask: (id, subtaskId) => change([{ type: "deleteSubtask", id, subtaskId }]),
   };
 }
