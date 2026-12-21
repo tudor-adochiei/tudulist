@@ -1,0 +1,24 @@
+{
+  "name": "tudulist",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w server\" \"npm run dev -w client\"",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
+    "build": "npm run build -w client",
+    "e2e": "node e2e/api.ts && node e2e/app.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

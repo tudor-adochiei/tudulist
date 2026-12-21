@@ -1,0 +1,13 @@
+[build]
+  command = "npm run build"
+  publish = "client/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Put the address of your own API here (Render shows it after the first deploy).
+[[redirects]]
+  from = "/api/*"
+  to = "https://tudulist-api.onrender.com/api/:splat"
+  status = 200
+  force = true

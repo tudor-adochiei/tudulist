@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/shantell-sans";
+
+@theme {
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+  --font-hand: "Shantell Sans Variable", "Figtree Variable", sans-serif;
+
+  --color-paper: #fbfcfe;
+  --color-sheet: #ffffff;
+  --color-grid: #d9e6f5;
+  --color-line: #b9cce6;
+  --color-ink: #1b2c6b;
+  --color-ink-soft: #56659a;
+  --color-pen: #2447c9;
+  --color-pen-soft: #e6ecff;
+  --color-teacher: #c9252d;
+  --color-teacher-soft: #fdeceb;
+
+  --color-work: #1f5fbf;
+  --color-work-soft: #e1edfd;
+  --color-personal: #7a3fb0;
+  --color-personal-soft: #f1e7fb;
+  --color-shopping: #1c7a4d;
+  --color-shopping-soft: #e0f4e9;
+}
+
+@layer base {
+  body {
+    min-height: 100dvh;
+    color: var(--color-ink);
+    background-color: var(--color-paper);
+    background-image:
+      linear-gradient(var(--color-grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-pen);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
+}

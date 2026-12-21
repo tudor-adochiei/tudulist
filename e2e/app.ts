@@ -1,0 +1,324 @@
+// Drives the whole app in a browser. Needs the API on :3000 and the client on :5173. Run: npm run e2e
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { chromium, type Locator } from "playwright";
+import type { Session, Task } from "../shared/types.ts";
+
+const APP = "http://localhost:5173";
+const API = "http://localhost:3000/api";
+const SHOTS = process.env.SHOTS_DIR ?? `${tmpdir()}/tudulist-shots`;
+const EMAIL = `e2e-${Date.now()}@example.com`;
+const PASSWORD = "parola-buna-1";
+
+/** "YYYY-MM-DD" in the local time zone, `days` from today. */
+function day(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+mkdirSync(SHOTS, { recursive: true });
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
+const page = await context.newPage();
+page.setDefaultTimeout(8000);
+
+const problems: string[] = [];
+let offline = false;
+page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+page.on("console", (message) => {
+  if (message.type() !== "error") return;
+  if (offline && /net::ERR_|Failed to load resource/.test(message.text())) return;
+  problems.push(`console: ${message.text()} (${message.location().url})`);
+});
+
+async function check(name: string, run: () => Promise<void>) {
+  try {
+    await run();
+    console.log(`ok    ${name}`);
+  } catch (error) {
+    console.log(`FAIL  ${name}`);
+    console.error(error);
+    if (problems.length > 0) console.error("Browser errors so far:\n" + problems.join("\n"));
+    await page.screenshot({ path: `${SHOTS}/failure.png` });
+    await browser.close();
+    process.exit(1);
+  }
+}
+
+let session: Session;
+
+async function serverTasks(): Promise<Task[]> {
+  const response = await fetch(`${API}/tasks?ownerId=${session.user.id}`, { headers: { Authorization: `Bearer ${session.token}` } });
+  assert.equal(response.status, 200);
+  return response.json();
+}
+
+/** Waits until the outbox has reached the server. */
+async function onServer(what: string, holds: (tasks: Task[]) => boolean): Promise<Task[]> {
+  const deadline = Date.now() + 8000;
+  let tasks = await serverTasks();
+  while (!holds(tasks)) {
+    assert.ok(Date.now() < deadline, `never reached the server: ${what}. It has: ${JSON.stringify(tasks)}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    tasks = await serverTasks();
+  }
+  return tasks;
+}
+
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const checkbox = (title: string) => page.getByRole("checkbox", { name: title, exact: true });
+const item = (title: string) => page.getByRole("listitem").filter({ has: checkbox(title) });
+const visible = (target: Locator) => target.waitFor({ state: "visible" });
+const gone = (target: Locator) => target.waitFor({ state: "detached" });
+
+async function addTask(title: string, options: { category?: string; deadline?: string; repeats?: string } = {}) {
+  await page.getByLabel("Task", { exact: true }).fill(title);
+  if (options.category) await page.getByLabel("Category", { exact: true }).selectOption({ label: options.category });
+  await page.getByLabel("Deadline", { exact: true }).fill(options.deadline ?? "");
+  if (options.repeats) await page.getByLabel("Repeats", { exact: true }).selectOption({ label: options.repeats });
+  await button("Add task").click();
+  await visible(checkbox(title).first());
+}
+
+/** The titles on the page, from top to bottom. */
+function shownTitles(): Promise<string[]> {
+  return page.getByRole("listitem").getByRole("checkbox").evaluateAll((boxes) =>
+    boxes.map((box) => box.getAttribute("aria-label") ?? (box as HTMLInputElement).labels?.[0]?.textContent?.trim() ?? ""),
+  );
+}
+
+async function assertOrder(what: string, expected: string[]) {
+  const wanted = expected.join(" | ");
+  const deadline = Date.now() + 8000;
+  let shown = "";
+  do {
+    shown = (await shownTitles()).filter((title) => expected.includes(title)).join(" | ");
+    if (shown === wanted) return;
+    await page.waitForTimeout(50);
+  } while (Date.now() < deadline);
+  assert.equal(shown, wanted, what);
+}
+
+async function isStruckThrough(title: string): Promise<boolean> {
+  return item(title).first().evaluate((li) =>
+    [li, ...li.querySelectorAll("*")].some((element) => getComputedStyle(element).textDecorationLine.includes("line-through")),
+  );
+}
+
+await check("log-in page, then create an account", async () => {
+  await page.goto(APP);
+  await visible(button("Log in"));
+  await page.screenshot({ path: `${SHOTS}/1-login.png` });
+  await button("New here?").click();
+  await page.getByLabel("Email", { exact: true }).fill(EMAIL);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await button("Create account").click();
+  await visible(button("Log out"));
+  const response = await fetch(`${API}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: EMAIL, password: PASSWORD }),
+  });
+  assert.equal(response.status, 200);
+  session = await response.json();
+});
+
+await check("an empty title is refused in the form", async () => {
+  const field = page.getByLabel("Task", { exact: true });
+  await button("Add task").click();
+  await field.fill("   ");
+  await button("Add task").click();
+  assert.equal(await page.getByRole("listitem").getByRole("checkbox").count(), 0);
+  assert.equal((await serverTasks()).length, 0);
+});
+
+await check("add tasks in every category", async () => {
+  await addTask("Buy milk", { category: "Shopping" });
+  await addTask("Plan the trip", { category: "Personal", deadline: day(5) });
+  await addTask("Write the report", { category: "Work", deadline: day(0) });
+  await addTask("Call the bank", { category: "Personal", deadline: day(-1) });
+  const tasks = await onServer("four tasks", (all) => all.length === 4);
+  const categories = Object.fromEntries(tasks.map((task) => [task.title, task.category]));
+  assert.deepEqual(categories, { "Buy milk": "Shopping", "Plan the trip": "Personal", "Write the report": "Work", "Call the bank": "Personal" });
+});
+
+await check("a task due today is under Due today, a late one says Overdue", async () => {
+  const heading = page.getByRole("heading", { name: "Due today" });
+  await visible(heading);
+  const first = heading.locator("xpath=following::li[1]");
+  await visible(first.getByRole("checkbox", { name: "Write the report", exact: true }));
+  await visible(item("Call the bank").getByText("Overdue"));
+  assert.equal(await item("Plan the trip").getByText("Overdue").count(), 0);
+  assert.equal(await item("Write the report").first().getByText("Overdue").count(), 0);
+});
+
+await check("completing a task changes the counter and strikes it through", async () => {
+  await visible(page.getByText("4 pending"));
+  await visible(page.getByText("0 completed"));
+  assert.equal(await isStruckThrough("Buy milk"), false);
+  await checkbox("Buy milk").click();
+  await visible(page.getByText("3 pending"));
+  await visible(page.getByText("1 completed"));
+  assert.equal(await checkbox("Buy milk").isChecked(), true);
+  assert.equal(await isStruckThrough("Buy milk"), true);
+  await onServer("Buy milk completed", (all) => all.some((task) => task.title === "Buy milk" && task.status === "completed"));
+});
+
+await check("filters show pending or completed tasks", async () => {
+  await button("Completed").click();
+  assert.equal(await button("Completed").getAttribute("aria-pressed"), "true");
+  await gone(checkbox("Call the bank"));
+  assert.deepEqual([...new Set(await shownTitles())], ["Buy milk"]);
+  await button("Pending").click();
+  await gone(checkbox("Buy milk"));
+  assert.deepEqual((await shownTitles()).toSorted(), ["Call the bank", "Plan the trip", "Write the report"]);
+  await button("All").click();
+  await visible(checkbox("Buy milk"));
+});
+
+await check("sort by deadline, and by creation date", async () => {
+  const sort = page.getByLabel("Sort by");
+  await sort.selectOption({ label: "Deadline" });
+  await assertOrder("by deadline, tasks without one last", ["Call the bank", "Plan the trip", "Buy milk"]);
+  await sort.selectOption({ label: "Creation date" });
+  const shown = (await shownTitles()).filter((title) => title !== "Write the report");
+  const oldestFirst = ["Buy milk", "Plan the trip", "Call the bank"];
+  assert.ok([oldestFirst.join(), oldestFirst.toReversed().join()].includes(shown.join()), `by creation date: ${shown}`);
+  await sort.selectOption({ label: "My order" });
+});
+
+await check("edit a task", async () => {
+  await button("Edit Plan the trip").click();
+  await page.getByLabel("Edit task", { exact: true }).fill("Plan the trip to Brașov");
+  await page.getByLabel("Edit category", { exact: true }).selectOption({ label: "Work" });
+  await page.getByLabel("Edit deadline", { exact: true }).fill(day(6));
+  await button("Save").click();
+  await visible(checkbox("Plan the trip to Brașov"));
+  await onServer("the edit", (all) =>
+    all.some((task) => task.title === "Plan the trip to Brașov" && task.category === "Work" && task.deadline === day(6)),
+  );
+});
+
+await check("delete a task", async () => {
+  await button("Delete Buy milk").click();
+  await gone(checkbox("Buy milk"));
+  await onServer("the delete", (all) => all.length === 3 && !all.some((task) => task.title === "Buy milk"));
+});
+
+await check("reorder with the keyboard, and the order survives a reload", async () => {
+  await addTask("Water the plants");
+  const before = await onServer("the new task", (all) => all.some((task) => task.title === "Water the plants"));
+  const rest = before.filter((task) => task.deadline !== day(0));
+  const [moved, target] = [rest.at(-1)!, rest.at(-2)!];
+  await assertOrder("the order before moving", rest.map((task) => task.title));
+  const handle = button(`Reorder ${moved.title}`);
+  const announced = (text: string) =>
+    page.waitForFunction((part) => [...document.querySelectorAll("[id^=DndLiveRegion]")].some((region) => region.textContent?.includes(part)), text);
+  await handle.focus();
+  await page.keyboard.press("Space");
+  await announced(moved.title);
+  // The sensor starts listening for arrows just after it picks the task up.
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-pressed") === "true");
+  await page.waitForTimeout(100);
+  await page.keyboard.press("ArrowUp");
+  await announced(target.title);
+  await page.keyboard.press("Space");
+  const wanted = [...rest.slice(0, -2), moved, target].map((task) => task.title);
+  await assertOrder("the order after moving", wanted);
+  await onServer("the new order", (all) => all.filter((task) => task.deadline !== day(0)).map((task) => task.title).join() === wanted.join());
+  await page.reload();
+  await visible(checkbox(moved.title));
+  await assertOrder("the order after a reload", wanted);
+});
+
+await check("a daily task comes back tomorrow once completed", async () => {
+  await addTask("Take the vitamins", { category: "Personal", deadline: day(0), repeats: "Daily" });
+  await checkbox("Take the vitamins").click();
+  const tasks = await onServer("the next occurrence", (all) => all.filter((task) => task.title === "Take the vitamins").length === 2);
+  const copies = tasks.filter((task) => task.title === "Take the vitamins").map((task) => [task.status, task.deadline, task.recurrence]);
+  assert.deepEqual(copies.toSorted(), [["completed", day(0), "daily"], ["pending", day(1), "daily"]]);
+  await page.waitForFunction(() => document.querySelectorAll("li input[type=checkbox]:not(:checked)").length === 5);
+});
+
+await check("a task added offline is kept and synced", async () => {
+  offline = true;
+  await context.setOffline(true);
+  await visible(page.getByText(/Offline/).first());
+  await addTask("Written offline", { category: "Work" });
+  assert.equal((await serverTasks()).some((task) => task.title === "Written offline"), false);
+  await context.setOffline(false);
+  await gone(page.getByText(/Offline/).first());
+  await onServer("the offline task", (all) => all.filter((task) => task.title === "Written offline").length === 1);
+  offline = false;
+  await page.reload();
+  await visible(checkbox("Written offline"));
+});
+
+await check("screenshots of the full list", async () => {
+  await page.screenshot({ path: `${SHOTS}/2-desktop.png`, fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visible(checkbox("Written offline"));
+  await page.screenshot({ path: `${SHOTS}/3-phone.png`, fullPage: true });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.equal(overflow, 0, `the phone page scrolls sideways by ${overflow}px`);
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+await check("the Tudor panel opens", async () => {
+  await button("Ask Tudor").click();
+  const panel = page.getByRole("dialog", { name: "Tudor" });
+  await visible(panel);
+  await visible(panel.getByRole("button", { name: "What do I have to do?" }));
+  await visible(panel.getByLabel("Question for Tudor"));
+  await page.screenshot({ path: `${SHOTS}/4-tudor.png` });
+  await page.reload();
+  await visible(checkbox("Written offline"));
+});
+
+let csv = "";
+
+await check("export JSON and CSV", async () => {
+  const count = (await serverTasks()).length;
+  const [json] = await Promise.all([page.waitForEvent("download"), button("Export JSON").click()]);
+  const exported = JSON.parse(await readFile(await json.path(), "utf8"));
+  assert.equal(exported.length, count);
+  assert.ok(exported.some((task: Task) => task.title === "Plan the trip to Brașov"));
+  const [sheet] = await Promise.all([page.waitForEvent("download"), button("Export CSV").click()]);
+  csv = await readFile(await sheet.path(), "utf8");
+  assert.ok(csv.includes("Plan the trip to Brașov"));
+});
+
+await check("import a CSV", async () => {
+  const count = (await serverTasks()).length;
+  const [header, ...rows] = csv.trim().split(/\r?\n/);
+  const row = rows.find((line) => line.includes("Plan the trip to Brașov"))!;
+  const imported = [header, row.replace("Plan the trip to Brașov", '"Bread, eggs and ""good"" cheese"')].join("\n");
+  await page.getByLabel("Import tasks").setInputFiles({ name: "tasks.csv", mimeType: "text/csv", buffer: Buffer.from(imported) });
+  await visible(checkbox('Bread, eggs and "good" cheese'));
+  const tasks = await onServer("the imported task", (all) => all.length === count + 1);
+  const task = tasks.find((one) => one.title === 'Bread, eggs and "good" cheese');
+  assert.deepEqual([task?.category, task?.deadline, task?.status], ["Work", day(6), "pending"]);
+});
+
+await check("log out and in again: the tasks are still there", async () => {
+  const count = (await serverTasks()).length;
+  await button("Log out").click();
+  await visible(button("Log in"));
+  assert.equal(await page.getByText("Written offline").count(), 0);
+  await page.getByLabel("Email", { exact: true }).fill(EMAIL);
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await button("Log in").click();
+  await visible(checkbox("Written offline"));
+  await page.waitForFunction((expected) => document.querySelectorAll("li input[type=checkbox]").length === expected, count);
+});
+
+await check("no errors in the browser", async () => {
+  assert.deepEqual(problems, []);
+});
+
+await browser.close();
+console.log("\nApp: all checks pass");

@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: tudulist-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start -w server
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false

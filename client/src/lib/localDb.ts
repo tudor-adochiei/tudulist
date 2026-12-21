@@ -1,0 +1,88 @@
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from "idb";
+import type { Task, TaskPatch } from "../../../shared/types.ts";
+
+export type Change =
+  | { type: "create"; task: Task }
+  | { type: "update"; id: string; patch: TaskPatch }
+  | { type: "delete"; id: string };
+
+export interface OutboxEntry {
+  key: number;
+  change: Change;
+}
+
+interface Schema extends DBSchema {
+  tasks: { key: string; value: Task; indexes: { ownerId: string } };
+  outbox: { key: number; value: Change };
+}
+
+export type LocalDb = IDBPDatabase<Schema>;
+type WriteTransaction = IDBPTransaction<Schema, ("tasks" | "outbox")[], "readwrite">;
+
+const openDatabases = new Map<string, Promise<LocalDb>>();
+
+function openDatabase(userId: string): Promise<LocalDb> {
+  return openDB<Schema>(`tudulist-${userId}`, 1, {
+    upgrade(db) {
+      db.createObjectStore("tasks", { keyPath: "id" }).createIndex("ownerId", "ownerId");
+      db.createObjectStore("outbox", { autoIncrement: true });
+    },
+  });
+}
+
+/** One connection per user for the life of the page. */
+export function localDb(userId: string): Promise<LocalDb> {
+  const db = openDatabases.get(userId) ?? openDatabase(userId);
+  openDatabases.set(userId, db);
+  return db;
+}
+
+export async function readTasks(db: LocalDb, ownerId: string): Promise<Task[]> {
+  const tasks = await db.getAllFromIndex("tasks", "ownerId", ownerId);
+  return tasks.sort((a, b) => a.position - b.position);
+}
+
+export function countOutbox(db: LocalDb): Promise<number> {
+  return db.count("outbox");
+}
+
+export async function firstOutboxEntry(db: LocalDb): Promise<OutboxEntry | null> {
+  const cursor = await db.transaction("outbox").store.openCursor();
+  return cursor && { key: cursor.key, change: cursor.value };
+}
+
+export function deleteOutboxEntry(db: LocalDb, key: number): Promise<void> {
+  return db.delete("outbox", key);
+}
+
+async function changeTask(transaction: WriteTransaction, change: Change): Promise<void> {
+  const tasks = transaction.objectStore("tasks");
+  if (change.type === "create") {
+    await tasks.put(change.task);
+  } else if (change.type === "delete") {
+    await tasks.delete(change.id);
+  } else {
+    const task = await tasks.get(change.id);
+    if (!task) throw new Error("This task no longer exists.");
+    await tasks.put({ ...task, ...change.patch });
+  }
+}
+
+export async function saveChanges(db: LocalDb, changes: Change[]): Promise<void> {
+  const transaction: WriteTransaction = db.transaction(["tasks", "outbox"], "readwrite");
+  for (const change of changes) {
+    await changeTask(transaction, change);
+    await transaction.objectStore("outbox").add(change);
+  }
+  await transaction.done;
+}
+
+/** Keeps the local copy when changes are waiting, because the server's list does not have them yet. */
+export async function replaceTasks(db: LocalDb, ownerId: string, tasks: Task[]): Promise<void> {
+  const transaction = db.transaction(["tasks", "outbox"], "readwrite");
+  if ((await transaction.objectStore("outbox").count()) > 0) return;
+  const store = transaction.objectStore("tasks");
+  for (const id of await store.index("ownerId").getAllKeys(ownerId)) await store.delete(id);
+  for (const task of tasks) await store.put(task);
+  await transaction.done;
+}

@@ -1,0 +1,96 @@
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+  type UniqueIdentifier,
+} from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import type { Task } from "../../../shared/types.ts";
+import type { TaskStore } from "../hooks/useTasks.ts";
+import { today } from "../lib/dates.ts";
+import { positionBetween } from "../lib/position.ts";
+import { TaskItem } from "./TaskItem.tsx";
+import type { Filter, Sort } from "./Toolbar.tsx";
+
+const NO_DEADLINE = "9999-12-31";
+
+const COMPARE: Record<Sort, (a: Task, b: Task) => number> = {
+  position: (a, b) => a.position - b.position,
+  createdAt: (a, b) => b.createdAt.localeCompare(a.createdAt),
+  deadline: (a, b) => (a.deadline ?? NO_DEADLINE).localeCompare(b.deadline ?? NO_DEADLINE),
+};
+
+const NO_MATCHES: Record<Filter, string> = {
+  all: "This page is still blank.",
+  pending: "Nothing left to do here. Well done.",
+  completed: "Nothing completed yet. Tick a task when it is done.",
+};
+
+interface TaskListProps {
+  store: TaskStore;
+  canEdit: boolean;
+  filter: Filter;
+  sort: Sort;
+}
+
+export function TaskList({ store, canEdit, filter, sort }: TaskListProps) {
+  const sensors = useSensors(
+    useSensor(MouseSensor),
+    useSensor(TouchSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const visible = store.tasks.filter((task) => filter === "all" || task.status === filter).toSorted(COMPARE[sort]);
+  const isDueToday = (task: Task) => task.status === "pending" && task.deadline === today();
+  const dueToday = visible.filter(isDueToday);
+  const sections = [
+    { heading: "Due today", tasks: dueToday },
+    { heading: dueToday.length > 0 ? "Other tasks" : "Tasks", tasks: visible.filter((task) => !isDueToday(task)) },
+  ].filter((section) => section.tasks.length > 0);
+
+  // Neighbours come from the full list, so tasks hidden by the filter keep their place.
+  function move({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const target = store.tasks.findIndex((task) => task.id === over.id);
+    const others = store.tasks.filter((task) => task.id !== active.id);
+    store.update(String(active.id), { position: positionBetween(others[target - 1], others[target]) });
+  }
+
+  const titleOf = (id?: UniqueIdentifier) => store.tasks.find((task) => task.id === id)?.title ?? "the list";
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${titleOf(active.id)}.`,
+    onDragOver: ({ active, over }) => `${titleOf(active.id)} is over ${titleOf(over?.id)}.`,
+    onDragEnd: ({ active, over }) => `${titleOf(active.id)} was dropped on ${titleOf(over?.id)}.`,
+    onDragCancel: ({ active }) => `${titleOf(active.id)} went back to its place.`,
+  };
+
+  if (store.tasks.length === 0) {
+    return (
+      <p className="py-8 pr-4 pl-15 text-ink-soft">
+        {canEdit ? "This page is still blank. Write your first task above." : "Nothing on this list yet."}
+      </p>
+    );
+  }
+  if (visible.length === 0) return <p className="py-8 pr-4 pl-15 text-ink-soft">{NO_MATCHES[filter]}</p>;
+
+  return sections.map(({ heading, tasks }) => (
+    <section key={heading}>
+      <h2 className="border-b border-line pt-4 pb-1 pl-15 font-hand text-lg font-semibold text-pen">{heading}</h2>
+      <DndContext accessibility={{ announcements }} sensors={sensors} collisionDetection={closestCenter} onDragEnd={move}>
+        <SortableContext items={tasks} strategy={verticalListSortingStrategy}>
+          <ul>
+            {tasks.map((task) => (
+              <TaskItem key={task.id} task={task} store={store} canEdit={canEdit} canReorder={canEdit && sort === "position"} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
+    </section>
+  ));
+}

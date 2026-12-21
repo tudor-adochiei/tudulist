@@ -1,0 +1,73 @@
+# tudulist: project spec
+
+Source: "Project 4. List of tasks" (course handout), plus one addition of our own: **Tudor**, a bot that tells you what you have to do.
+
+A React app that shows a list of tasks. Tasks are kept in a permanent store, so they survive a restart.
+
+## 1. Core behaviour
+
+- Ask the user for a task and store it permanently.
+- Allow as many tasks as wanted, but never an empty one.
+- Show all tasks in a user-friendly interface.
+- Let the user remove a task.
+
+## 2. The application must include
+
+- [ ] A form for adding a task: title, optional deadline, category
+- [ ] The list of tasks with status `pending` / `completed`, filters by status, sorting by creation date or deadline
+- [ ] Marking a task as completed, editing it, deleting it
+- [ ] A counter of pending and completed tasks
+
+## 3. Technical specifications
+
+- [ ] React (Vite) client
+- [ ] Our own Express 5 API: `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`
+- [ ] Data stored in MongoDB (the handout also accepts a JSON file, Redis, Parse Server or Firebase)
+- [ ] Drag-and-drop with `@dnd-kit`; the order is saved on the server in the field `position`
+
+## 4. Constraints
+
+- [ ] The data source is reached only through the Express API
+- [ ] Input validation: no empty title, no title over 100 characters, checked in the form **and** on the server (`400 Bad Request`)
+- [ ] Task state (`pending` / `completed`) is stored in the database
+- [ ] Tailwind CSS, responsive
+- [ ] Completed tasks look completed: strike-through text, faded colours
+- [ ] Sorting by creation date and by deadline
+- [ ] Not `react-beautiful-dnd`: it is deprecated and not guaranteed to work with React 19
+- [ ] Deploy: client on Netlify, API on Render (or Railway), with a shareable link
+
+## 5. Challenges
+
+- [ ] Categories `Work`, `Personal`, `Shopping`, with a dropdown and colour-coded labels
+- [ ] Accounts with bcrypt and JWT; people see only their own tasks
+- [ ] Offline task creation with IndexedDB, synced when the connection returns
+- [ ] Overdue tasks are highlighted, and a "Due today" section sits on top of the list
+
+## 6. Bonus challenges
+
+- [ ] Recurring tasks: `Daily`, `Weekly`
+- [ ] Export as CSV or JSON, and import from either
+- [ ] Share a list with another user, read-only or with edit permission
+
+## 7. Tudor bot (our addition)
+
+Tudor reads your pending tasks and tells you what to do, using a small LLM.
+
+- [ ] A chat panel, open from anywhere in the app, with a one-tap "What do I have to do?"
+- [ ] Free questions too, such as "what can wait until tomorrow?"
+- [ ] The answer is short: what comes first and why (overdue, then due today, then the rest)
+- [ ] Tudor answers in the language of the question (Romanian or English)
+- [ ] Tudor talks only about tasks that exist and never invents one
+- [ ] The model is called from the Express API, so the key never reaches the browser
+- [ ] Model: Claude Haiku 5.5 (`claude-haiku-5-5`), the small and cheap Claude model
+
+## 8. Decisions
+
+| Question | Choice | Why |
+|---|---|---|
+| Storage | MongoDB | Render and Railway wipe local files on redeploy, so a JSON file would lose tasks |
+| Online and offline | One path: every change goes to IndexedDB and an outbox, then syncs | No second set of code for offline |
+| Task ids | UUIDs made in the browser | A task made offline keeps its id, and sending it twice cannot duplicate it |
+| Order | `position` is a number; a moved task gets the midpoint of its neighbours | One `PATCH` per move |
+| Recurring tasks | Completing one adds the next occurrence | Works offline through the same path |
+| Client to API | Always `/api`, proxied by Vite in development and by Netlify in production | No CORS and no API address in the client |
