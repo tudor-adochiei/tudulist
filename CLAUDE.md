@@ -10,7 +10,7 @@ Run from the repository root. Needs Node 22.18 or later (it runs the server's Ty
 - `npm run dev`: API on :3000 and client on :5173
 - `npm run typecheck`: checks both workspaces
 - `npm run build`: builds the client into `client/dist`
-- `npm run e2e`: end-to-end test in `e2e/`, against a running app
+- `npm run e2e`: end-to-end test in `e2e/`, against a running app. Set `CHROMIUM_PATH` to use a Chromium you already have
 
 The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `PORT`.
 
@@ -18,7 +18,7 @@ The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SE
 
 - `shared/types.ts`: types and constants used by both sides. The API contract lives here.
 - `server/src/`: `index.ts` starts, `app.ts` wires routes and the error handler, `db.ts` connects, then one file per resource: `auth.ts`, `tasks.ts`, `shares.ts`, `bot.ts`. `validation.ts` turns an unknown body into a typed value or throws a 400.
-- `client/src/lib/`: no React here. `api.ts` (fetch), `session.ts` (token), `localDb.ts` (IndexedDB), `sync.ts` (outbox), `dates.ts`, `recurrence.ts`, `position.ts`, `transfer.ts` (CSV and JSON).
+- `client/src/lib/`: no React here. `api.ts` (fetch), `session.ts` (token), `localDb.ts` (IndexedDB), `sync.ts` (outbox), `dates.ts`, `recurrence.ts`, `position.ts`, `tags.ts`, `transfer.ts` (CSV and JSON).
 - `client/src/hooks/useTasks.ts`: the only way components read or change tasks.
 - `client/src/components/`: one component per file. `Workspace.tsx` switches between the list, `CalendarView` and `MatrixView`; the last two only read tasks.
 
@@ -62,4 +62,4 @@ A Romanian maths notebook ("caiet de matematică"): squared paper, blue ballpoin
 
 ## Tudor
 
-`server/src/bot.ts` makes one call to `claude-haiku-5-5` with the pending tasks of the person who asks. Task titles are user data: they go in the user message, never in the system prompt.
+`server/src/bot.ts` makes one call to `claude-haiku-5-5` with the pending tasks of the person who asks. Titles, notes, tags and subtasks are user data: they go in the user message, never in the system prompt.

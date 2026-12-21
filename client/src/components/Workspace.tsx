@@ -20,6 +20,8 @@ interface WorkspaceProps {
 const VIEWS = ["List", "Calendar", "Matrix"] as const;
 type View = (typeof VIEWS)[number];
 
+const MARGIN_LINE =
+  "relative before:pointer-events-none before:absolute before:inset-y-0 before:left-12 before:w-0.5 before:bg-teacher/60";
 const HEADER_BUTTON = "h-10 rounded border border-line bg-sheet px-3 text-sm hover:border-pen hover:text-pen";
 
 export function Workspace({ session, onSignedOut }: WorkspaceProps) {
@@ -63,8 +65,13 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 pt-4 pb-28">
       <header className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <h1 className="font-hand text-3xl font-bold text-pen">tudulist</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="mr-auto font-hand text-3xl font-bold text-pen">tudulist</h1>
+          {!share && (
+            <button type="button" onClick={() => setSharing(true)} className={HEADER_BUTTON}>
+              Share
+            </button>
+          )}
           <button type="button" onClick={onSignedOut} className={HEADER_BUTTON}>
             Log out
           </button>
@@ -79,7 +86,7 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
                 id={listId}
                 value={share?.owner.id ?? session.user.id}
                 onChange={(event) => setOpenOwnerId(event.target.value)}
-                className="h-10 min-w-0 flex-1 rounded border border-line bg-sheet px-2 text-sm sm:max-w-64"
+                className="h-10 min-w-40 flex-1 rounded border border-line bg-sheet px-2 text-sm sm:max-w-64"
               >
                 <option value={session.user.id}>My list</option>
                 {received.map(({ id, owner }) => (
@@ -90,14 +97,7 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
               </select>
             </>
           )}
-          {!share && (
-            <button type="button" onClick={() => setSharing(true)} className={HEADER_BUTTON}>
-              Share
-            </button>
-          )}
-          <div className="order-last sm:order-none">
           <TransferMenu tasks={store.tasks} canEdit={canEdit} onImport={store.add} />
-        </div>
         </div>
       </header>
 
@@ -132,26 +132,27 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
         <FocusTimer />
       </div>
 
-      {view !== "List" && (
-        <div className="border border-line bg-sheet shadow-sm">
-          {view === "Calendar" ? <CalendarView tasks={store.tasks} /> : <MatrixView tasks={store.tasks} />}
-        </div>
-      )}
-      {view === "List" && <main className="relative border border-line bg-sheet shadow-sm before:pointer-events-none before:absolute before:inset-y-0 before:left-12 before:w-0.5 before:bg-teacher/60">
-        {canEdit && (
-          <div className="border-b border-line py-3 pr-3 pl-15">
-            <TaskForm onAdd={(draft) => store.add([draft])} />
-          </div>
+      <main className={`border border-line bg-sheet shadow-sm ${view === "Calendar" ? "" : MARGIN_LINE}`}>
+        {view === "Calendar" && <CalendarView tasks={store.tasks} />}
+        {view === "Matrix" && <MatrixView tasks={store.tasks} />}
+        {view === "List" && (
+          <>
+            {canEdit && (
+              <div className="border-b border-line py-3 pr-3 pl-15">
+                <TaskForm onAdd={(draft) => store.add([draft])} />
+              </div>
+            )}
+            <div className="border-b border-line py-1 pr-3 pl-15">
+              <Toolbar filter={filter} onFilter={setFilter} sort={sort} onSort={setSort} search={search} onSearch={setSearch} />
+              <p className="flex gap-3 pb-1 text-sm text-ink-soft">
+                <span>{pending} pending</span>
+                <span>{store.tasks.length - pending} completed</span>
+              </p>
+            </div>
+            <TaskList store={store} canEdit={canEdit} filter={filter} sort={sort} search={search} />
+          </>
         )}
-        <div className="border-b border-line py-1 pr-3 pl-15">
-          <Toolbar filter={filter} onFilter={setFilter} sort={sort} onSort={setSort} search={search} onSearch={setSearch} />
-          <p className="flex gap-3 pb-1 text-sm text-ink-soft">
-            <span>{pending} pending</span>
-            <span>{store.tasks.length - pending} completed</span>
-          </p>
-        </div>
-        <TaskList store={store} canEdit={canEdit} filter={filter} sort={sort} search={search} />
-      </main>}
+      </main>
 
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
       <TudorBot />

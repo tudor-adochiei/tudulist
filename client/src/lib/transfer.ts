@@ -4,11 +4,11 @@ import {
   PRIORITIES,
   RECURRENCES,
   STATUSES,
-  TAG_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   type Subtask,
   type TaskDraft,
 } from "../../../shared/types.ts";
+import { parseTags, tagsProblem } from "./tags.ts";
 
 const COLUMNS = ["title", "notes", "category", "priority", "tags", "deadline", "recurrence", "status", "subtasks"] as const;
 type Column = (typeof COLUMNS)[number];
@@ -94,8 +94,8 @@ function readCells(cells: string[], positions: Record<Column, number>): RawTask 
     title: read("title"),
     notes: read("notes"),
     priority: read("priority"),
-    tags: read("tags").split(",").map((tag) => tag.trim()).filter((tag) => tag !== ""),
-    subtasks: read("subtasks").split(/\r?\n/).filter((line) => line !== "").map((line) => ({ title: line.replace(/^\[[x ]\] /, ""), done: line.startsWith("[x]") })),
+    tags: parseTags(read("tags")),
+    subtasks: parseSubtaskLines(read("subtasks")),
     category: read("category"),
     deadline: read("deadline") || null,
     recurrence: read("recurrence"),
@@ -103,9 +103,17 @@ function readCells(cells: string[], positions: Record<Column, number>): RawTask 
   };
 }
 
+/** One line for each subtask, as cellText writes them: "[x] Milk" is done, "[ ] Bread" is not. */
+function parseSubtaskLines(text: string): Omit<Subtask, "id">[] {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line !== "")
+    .map((line) => ({ title: line.replace(/^\[[x ]\] /, ""), done: line.startsWith("[x] ") }));
+}
+
 function readTask(raw: RawTask, row: number): TaskDraft {
   return {
-    title: readTitle(raw.title, row),
+    title: readTitle("title", raw.title, row),
     notes: readNotes(raw.notes, row),
     priority: readChoice("priority", PRIORITIES, raw.priority, row),
     tags: readTags(raw.tags, row),
@@ -117,11 +125,11 @@ function readTask(raw: RawTask, row: number): TaskDraft {
   };
 }
 
-function readTitle(value: unknown, row: number): string {
-  if (typeof value !== "string" || value.trim() === "") throw rowError(row, "the title is empty");
+function readTitle(name: string, value: unknown, row: number): string {
+  if (typeof value !== "string" || value.trim() === "") throw rowError(row, `the ${name} is empty`);
   const title = value.trim();
   if (title.length > TITLE_MAX_LENGTH) {
-    throw rowError(row, `the title is longer than ${TITLE_MAX_LENGTH} characters`);
+    throw rowError(row, `the ${name} is longer than ${TITLE_MAX_LENGTH} characters`);
   }
   return title;
 }
@@ -134,20 +142,25 @@ function readNotes(value: unknown, row: number): string {
 }
 
 function readTags(value: unknown, row: number): string[] {
-  const valid = (tag: unknown) => typeof tag === "string" && tag.trim() !== "" && tag.length <= TAG_MAX_LENGTH;
-  if (!Array.isArray(value) || !value.every(valid)) {
-    throw rowError(row, `each tag must have between 1 and ${TAG_MAX_LENGTH} characters`);
+  if (!Array.isArray(value) || !value.every((tag) => typeof tag === "string")) {
+    throw rowError(row, "the tags must be a list of words");
   }
-  return value;
+  const tags = parseTags(value.join(","));
+  const problem = tagsProblem(tags);
+  if (problem) throw rowError(row, problem);
+  return tags;
 }
 
 function readSubtasks(value: unknown, row: number): Subtask[] {
   if (!Array.isArray(value)) throw rowError(row, "the subtasks must be a list");
-  return value.map((item: { title?: unknown; done?: unknown } | null) => ({
-    id: crypto.randomUUID(),
-    title: readTitle(item?.title, row),
-    done: item?.done === true,
-  }));
+  return value.map((item: unknown) => readSubtask(item, row));
+}
+
+function readSubtask(value: unknown, row: number): Subtask {
+  if (typeof value !== "object" || value === null) throw rowError(row, "this is not a subtask");
+  const { title, done } = value as Partial<Record<keyof Subtask, unknown>>;
+  if (typeof done !== "boolean") throw rowError(row, '"done" must be true or false for each subtask');
+  return { id: crypto.randomUUID(), title: readTitle("subtask title", title, row), done };
 }
 
 function readDeadline(value: unknown, row: number): string | null {

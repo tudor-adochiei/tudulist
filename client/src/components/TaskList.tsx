@@ -28,7 +28,8 @@ const COMPARE: Record<Sort, (a: Task, b: Task) => number> = {
 };
 
 function matches(task: Task, search: string): boolean {
-  return [task.title, task.notes, ...task.tags].join("\n").toLowerCase().includes(search.trim().toLowerCase());
+  const words = [task.title, task.notes, ...task.tags.map((tag) => `#${tag}`), ...task.subtasks.map(({ title }) => title)];
+  return words.join("\n").toLowerCase().includes(search.trim().toLowerCase());
 }
 
 const NO_MATCHES: Record<Filter, string> = {

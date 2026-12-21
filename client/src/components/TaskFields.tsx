@@ -4,19 +4,20 @@ import {
   NOTES_MAX_LENGTH,
   PRIORITIES,
   RECURRENCES,
-  TAG_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   type Category,
   type Priority,
   type Recurrence,
   type TaskFields as Fields,
 } from "../../../shared/types.ts";
+import { parseTags, tagsProblem } from "../lib/tags.ts";
 
 const COUNT_FROM = TITLE_MAX_LENGTH - 20;
 const RECURRENCE_LABELS: Record<Recurrence, string> = { none: "Never", daily: "Daily", weekly: "Weekly" };
 const PRIORITY_LABELS: Record<Priority, string> = { none: "None", low: "Low", medium: "Medium", high: "High" };
 const LABEL = "mb-1 block text-xs text-ink-soft";
-const INPUT = "h-10 w-full min-w-0 rounded border border-line bg-sheet px-2 text-base";
+const FIELD = "w-full min-w-0 rounded border border-line bg-sheet px-2 text-base";
+const INPUT = `${FIELD} h-10`;
 
 interface TaskFieldsProps {
   initial: Fields;
@@ -33,15 +34,6 @@ function titleProblem(title: string): string | null {
   return null;
 }
 
-function parseTags(text: string): string[] {
-  return [...new Set(text.split(",").map((tag) => tag.trim()).filter((tag) => tag !== ""))];
-}
-
-function tagsProblem(tags: string[]): string | null {
-  const long = tags.find((tag) => tag.length > TAG_MAX_LENGTH);
-  return long ? `The tag "${long}" is longer than ${TAG_MAX_LENGTH} characters.` : null;
-}
-
 export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, onCancel }: TaskFieldsProps) {
   const id = useId();
   const [fields, setFields] = useState(initial);
@@ -53,7 +45,7 @@ export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, 
 
   function submit() {
     setSubmitted(true);
-    if (!titleProblem(title) && !tagsProblem(tags)) onSubmit({ ...fields, title, tags });
+    if (!titleProblem(title) && !tagsProblem(tags)) onSubmit({ ...fields, title, tags, notes: fields.notes.trim() });
   }
 
   return (
@@ -177,7 +169,7 @@ export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, 
           value={fields.notes}
           maxLength={NOTES_MAX_LENGTH}
           onChange={(event) => setFields({ ...fields, notes: event.target.value })}
-          className={`${INPUT} py-2`}
+          className={`${FIELD} block field-sizing-content max-h-60 min-h-10 py-1.5`}
         />
       </div>
       <div className="col-span-full flex items-end justify-end gap-2 sm:col-span-1">

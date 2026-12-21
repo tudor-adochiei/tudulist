@@ -31,7 +31,7 @@ export function Toolbar({ filter, onFilter, sort, onSort, search, onSearch }: To
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-      <div role="group" aria-label="Filter tasks" className="flex">
+      <div role="group" aria-label="Filter tasks" className="flex w-full sm:w-auto">
         {FILTERS.map(([value, label]) => (
           <button
             key={value}
@@ -53,7 +53,7 @@ export function Toolbar({ filter, onFilter, sort, onSort, search, onSearch }: To
         className="h-10 w-32 min-w-0 flex-1 rounded border border-line bg-sheet px-2 text-base sm:text-sm"
       />
       <div className="flex items-center gap-2 text-sm">
-        <label htmlFor={sortId} className="text-ink-soft">
+        <label htmlFor={sortId} className="sr-only text-ink-soft sm:not-sr-only">
           Sort by
         </label>
         <select

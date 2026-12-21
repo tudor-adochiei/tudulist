@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
 import { chromium, type Locator } from "playwright";
 import type { Session, Task } from "../shared/types.ts";
 
@@ -196,35 +197,98 @@ await check("edit a task", async () => {
   await page.getByLabel("Edit task", { exact: true }).fill("Plan the trip to Brașov");
   await page.getByLabel("Edit category", { exact: true }).selectOption({ label: "Work" });
   await page.getByLabel("Edit deadline", { exact: true }).fill(day(6));
+  await page.getByLabel("Edit priority", { exact: true }).selectOption({ label: "Medium" });
+  await page.getByLabel("Edit tags", { exact: true }).fill("travel, winter");
+  await page.getByLabel("Edit notes", { exact: true }).fill("Ask about the tyres");
   await button("Save").click();
   await visible(checkbox("Plan the trip to Brașov"));
   await onServer("the edit", (all) =>
-    all.some((task) => task.title === "Plan the trip to Brașov" && task.category === "Work" && task.deadline === day(6)),
+    all.some(
+      (task) =>
+        task.title === "Plan the trip to Brașov" &&
+        isDeepStrictEqual(
+          [task.category, task.deadline, task.priority, task.tags, task.notes],
+          ["Work", day(6), "medium", ["travel", "winter"], "Ask about the tyres"],
+        ),
+    ),
   );
 });
 
-await check("priority, tags, notes, subtasks, search and views", async () => {
+await check("a new task keeps its priority, tags and notes", async () => {
   await page.getByLabel("Priority", { exact: true }).selectOption({ label: "High" });
-  await page.getByLabel("Tags", { exact: true }).fill("school, exam");
-  await page.getByLabel("Notes", { exact: true }).fill("Chapter 3");
-  await addTask("Study maths");
-  for (const text of ["High", "#school", "#exam", "Chapter 3"]) await visible(item("Study maths").getByText(text));
+  await page.getByLabel("Tags", { exact: true }).fill("#school #exam, school");
+  await page.getByLabel("Notes", { exact: true }).fill(" Chapter 3\nChapter 4 ");
+  await addTask("Study maths", { deadline: day(0) });
+  for (const text of ["High", "#school", "#exam", "Chapter 4"]) await visible(item("Study maths").getByText(text));
+  await onServer("the priority, tags and notes", (all) =>
+    all.some(
+      (task) =>
+        task.title === "Study maths" &&
+        isDeepStrictEqual([task.priority, task.tags, task.notes], ["high", ["school", "exam"], "Chapter 3\nChapter 4"]),
+    ),
+  );
+});
+
+await check("subtasks: add, tick and delete", async () => {
+  const saved = (what: string, expected: [string, boolean][]) =>
+    onServer(what, (all) => {
+      const task = all.find((one) => one.title === "Study maths");
+      return isDeepStrictEqual(task?.subtasks.map(({ title, done }) => [title, done]), expected);
+    });
+  const field = page.getByLabel("New subtask for Study maths");
   await button("Add a subtask to Study maths").click();
-  await page.getByLabel("New subtask for Study maths").fill("Exercise 1");
+  await field.fill("Exercise 1");
   await page.keyboard.press("Enter");
+  await visible(checkbox("Subtask Exercise 1"));
+  await field.fill("Exercise 2");
+  await button("Done").click();
+  await saved("two subtasks", [["Exercise 1", false], ["Exercise 2", false]]);
   await checkbox("Subtask Exercise 1").click();
-  await onServer("the finished subtask", (all) => all.some((task) => task.subtasks.some((one) => one.title === "Exercise 1" && one.done)));
-  await page.getByLabel("Search tasks").fill("maths");
-  await gone(checkbox("Call the bank"));
-  await page.getByLabel("Search tasks").fill("");
-  for (const view of ["Calendar", "Matrix"]) {
-    await button(view).click();
-    await visible(page.getByRole("region", { name: view, exact: true }));
+  await saved("the finished subtask", [["Exercise 1", true], ["Exercise 2", false]]);
+  await button("Delete subtask Exercise 2").click();
+  await saved("the deleted subtask", [["Exercise 1", true]]);
+});
+
+await check("search looks in titles, notes, tags and subtasks", async () => {
+  const search = page.getByLabel("Search tasks");
+  for (const words of ["MATHS", "chapter 3", "#exam", "exercise 1"]) {
+    await search.fill(words);
+    await gone(checkbox("Call the bank"));
+    await visible(checkbox("Study maths"));
+    await search.fill("");
+    await visible(checkbox("Call the bank"));
   }
+});
+
+await check("sort by priority", async () => {
+  await page.getByLabel("Sort by").selectOption({ label: "Priority" });
+  await assertOrder("high before none", ["Study maths", "Write the report"]);
+  await assertOrder("medium before none", ["Plan the trip to Brașov", "Buy milk", "Call the bank"]);
+  await page.getByLabel("Sort by").selectOption({ label: "My order" });
+});
+
+await check("the calendar and the matrix show a task in its place", async () => {
+  await button("Calendar").click();
+  const today = page.getByRole("cell").filter({ has: page.locator("[aria-current=date]") });
+  await visible(today.getByText("Study maths"));
+  await button("Matrix").click();
+  const urgent = page.getByRole("region", { name: "Matrix" }).locator("section").filter({ hasText: "Urgent and important" });
+  await visible(urgent.getByText("Study maths"));
   await button("List").click();
-  await visible(page.getByRole("region", { name: "Focus timer" }));
   await button("Delete Study maths").click();
   await onServer("the delete", (all) => !all.some((task) => task.title === "Study maths"));
+});
+
+await check("the focus timer starts, pauses and resets", async () => {
+  const clock = page.getByRole("timer");
+  await button("Start").click();
+  await visible(clock.filter({ hasText: /^24:5\d$/ }));
+  await button("Pause").click();
+  const paused = await clock.textContent();
+  await page.waitForTimeout(1200);
+  assert.equal(await clock.textContent(), paused);
+  await button("Reset").click();
+  assert.equal(await clock.textContent(), "25:00");
 });
 
 await check("delete a task", async () => {
@@ -261,10 +325,15 @@ await check("reorder with the keyboard, and the order survives a reload", async 
 
 await check("a daily task comes back tomorrow once completed", async () => {
   await addTask("Take the vitamins", { category: "Personal", deadline: day(0), repeats: "Daily" });
+  await button("Add a subtask to Take the vitamins").click();
+  await page.getByLabel("New subtask for Take the vitamins").fill("With water");
+  await button("Done").click();
+  await checkbox("Subtask With water").click();
+  await onServer("the finished subtask", (all) => all.some((task) => task.subtasks.some(({ done }) => done)));
   await checkbox("Take the vitamins").click();
   const tasks = await onServer("the next occurrence", (all) => all.filter((task) => task.title === "Take the vitamins").length === 2);
-  const copies = tasks.filter((task) => task.title === "Take the vitamins").map((task) => [task.status, task.deadline, task.recurrence]);
-  assert.deepEqual(copies.toSorted(), [["completed", day(0), "daily"], ["pending", day(1), "daily"]]);
+  const copies = tasks.filter((task) => task.title === "Take the vitamins").map((task) => [task.status, task.deadline, task.recurrence, task.subtasks[0]?.done]);
+  assert.deepEqual(copies.toSorted(), [["completed", day(0), "daily", true], ["pending", day(1), "daily", false]]);
   await page.waitForFunction(() => document.querySelectorAll("li input[type=checkbox]:not(:checked, [aria-label^=Subtask])").length === 5);
 });
 
@@ -289,6 +358,8 @@ await check("screenshots of the full list", async () => {
   await page.screenshot({ path: `${SHOTS}/3-phone.png`, fullPage: true });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.equal(overflow, 0, `the phone page scrolls sideways by ${overflow}px`);
+  const search = await page.getByLabel("Search tasks").boundingBox();
+  assert.ok(search!.width > 100, `the search box is only ${search!.width}px wide on a phone`);
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
@@ -314,6 +385,7 @@ await check("export JSON and CSV", async () => {
   const [sheet] = await Promise.all([page.waitForEvent("download"), button("Export CSV").click()]);
   csv = await readFile(await sheet.path(), "utf8");
   assert.ok(csv.includes("Plan the trip to Brașov"));
+  assert.ok(csv.includes("[x] With water"));
 });
 
 await check("import a CSV", async () => {
@@ -326,6 +398,23 @@ await check("import a CSV", async () => {
   const tasks = await onServer("the imported task", (all) => all.length === count + 1);
   const task = tasks.find((one) => one.title === 'Bread, eggs and "good" cheese');
   assert.deepEqual([task?.category, task?.deadline, task?.status], ["Work", day(6), "pending"]);
+  assert.deepEqual([task?.priority, task?.tags, task?.notes], ["medium", ["travel", "winter"], "Ask about the tyres"]);
+});
+
+await check("import a JSON file with subtasks, and refuse a bad one", async () => {
+  const importPack = (subtasks: unknown) => {
+    const pack = { title: "Pack", notes: "", category: "Personal", priority: "low", tags: ["#travel", "travel"], deadline: null, recurrence: "none", status: "pending", subtasks };
+    const buffer = Buffer.from(JSON.stringify([pack]));
+    return page.getByLabel("Import tasks").setInputFiles({ name: "tasks.json", mimeType: "application/json", buffer });
+  };
+  await importPack([{ title: " ", done: false }]);
+  await visible(page.getByText("Row 1: the subtask title is empty"));
+  await importPack([{ title: "Socks", done: true }]);
+  await visible(checkbox("Subtask Socks"));
+  assert.equal(await checkbox("Subtask Socks").isChecked(), true);
+  assert.equal(await item("Pack").getByText("#travel").count(), 1);
+  await button("Delete Pack").click();
+  await onServer("the delete", (all) => !all.some((task) => task.title === "Pack"));
 });
 
 await check("log out and in again: the tasks are still there", async () => {

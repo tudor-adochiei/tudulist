@@ -55,23 +55,22 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 
 - [x] A chat panel, open from anywhere in the app, with a one-tap "What do I have to do?"
 - [x] Free questions too, such as "what can wait until tomorrow?"
-- [ ] The answer is short: what comes first and why (overdue, then due today, then the rest)
+- [ ] The answer is short: what comes first and why (overdue, then due today, then the rest; within each, a higher priority first)
 - [ ] Tudor answers in the language of the question (Romanian or English)
 - [ ] Tudor talks only about tasks that exist and never invents one
+- [x] Tudor sees each task's priority, notes, tags and unfinished subtasks
 - [x] The model is called from the Express API, so the key never reaches the browser
 - [x] Model: Claude Haiku 5.5 (`claude-haiku-5-5`), the small and cheap Claude model
 
 ## 8. TickTick-style features
 
-The first seven are written and type-check, but their browser test has not passed yet, so they stay unticked.
-
-- [ ] Subtasks, each with its own checkbox
-- [ ] Priorities (low, medium, high) and sorting by priority
-- [ ] Tags and notes on a task
-- [ ] Search in titles, notes and tags
-- [ ] Calendar view by month
-- [ ] Eisenhower matrix view
-- [ ] Focus timer (pomodoro)
+- [x] Subtasks, each with its own checkbox
+- [x] Priorities (low, medium, high) and sorting by priority
+- [x] Tags and notes on a task
+- [x] Search in titles, notes, tags and subtasks
+- [x] Calendar view by month
+- [x] Eisenhower matrix view
+- [x] Focus timer (pomodoro)
 - [ ] Reminders and notifications
 - [ ] Times and durations, not only dates
 - [ ] Typing a date in words ("tomorrow at 5")
@@ -86,10 +85,15 @@ The first seven are written and type-check, but their browser test has not passe
 
 ## 9. Known problems
 
-Found in review. Only the second was reproduced; confirm the others before changing code.
+Seen happening:
+
+- When two people, or two devices, tick different subtasks of the same task before their lists refresh, one tick is lost. Each change sends the whole `subtasks` list, so the last one wins (`Subtasks.tsx`).
+- A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
+- On a phone the add form fills most of the first screen, so the tasks start below it (`TaskForm.tsx`).
+
+Found by reading the code; confirm them before changing anything:
 
 - Ticking, unticking and ticking a recurring task again adds the next occurrence twice (`useTasks.ts`).
-- A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
 - With two tabs open, logging in as someone else in one tab affects the other (`App.tsx`).
 - A newly shared list appears only after a reload, and a list that is no longer shared stays visible until then (`Workspace.tsx`).
 - Export leaves out the creation date (`transfer.ts`).

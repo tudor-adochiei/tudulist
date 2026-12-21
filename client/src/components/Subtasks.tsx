@@ -11,11 +11,20 @@ export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
 
-  function add(event: FormEvent) {
-    event.preventDefault();
+  function add() {
     if (title.trim() === "") return;
     onChange([...task.subtasks, { id: crypto.randomUUID(), title: title.trim(), done: false }]);
     setTitle("");
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    add();
+  }
+
+  function finish() {
+    add();
+    setAdding(false);
   }
 
   function toggle(id: string) {
@@ -66,7 +75,7 @@ export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
         </button>
       )}
       {canEdit && adding && (
-        <form onSubmit={add} className="flex gap-2 pr-3 pb-1">
+        <form onSubmit={submit} className="flex gap-2 pr-3 pb-1">
           <input
             autoFocus
             aria-label={`New subtask for ${task.title}`}
@@ -79,7 +88,7 @@ export function Subtasks({ task, canEdit, onChange }: SubtasksProps) {
           <button type="submit" className="h-10 rounded border border-pen px-3 text-sm text-pen hover:bg-pen-soft">
             Add
           </button>
-          <button type="button" onClick={() => setAdding(false)} className="h-10 px-2 text-sm text-ink-soft hover:text-pen">
+          <button type="button" onClick={finish} className="h-10 px-2 text-sm text-ink-soft hover:text-pen">
             Done
           </button>
         </form>
