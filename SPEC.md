@@ -13,55 +13,90 @@ A React app that shows a list of tasks. Tasks are kept in a permanent store, so 
 
 ## 2. The application must include
 
-- [ ] A form for adding a task: title, optional deadline, category
-- [ ] The list of tasks with status `pending` / `completed`, filters by status, sorting by creation date or deadline
-- [ ] Marking a task as completed, editing it, deleting it
-- [ ] A counter of pending and completed tasks
+- [x] A form for adding a task: title, optional deadline, category
+- [x] The list of tasks with status `pending` / `completed`, filters by status, sorting by creation date or deadline
+- [x] Marking a task as completed, editing it, deleting it
+- [x] A counter of pending and completed tasks
 
 ## 3. Technical specifications
 
-- [ ] React (Vite) client
-- [ ] Our own Express 5 API: `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`
-- [ ] Data stored in MongoDB (the handout also accepts a JSON file, Redis, Parse Server or Firebase)
-- [ ] Drag-and-drop with `@dnd-kit`; the order is saved on the server in the field `position`
+- [x] React (Vite) client
+- [x] Our own Express 5 API: `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`
+- [x] Data stored in MongoDB (the handout also accepts a JSON file, Redis, Parse Server or Firebase)
+- [x] Drag-and-drop with `@dnd-kit`; the order is saved on the server in the field `position`
 
 ## 4. Constraints
 
-- [ ] The data source is reached only through the Express API
-- [ ] Input validation: no empty title, no title over 100 characters, checked in the form **and** on the server (`400 Bad Request`)
-- [ ] Task state (`pending` / `completed`) is stored in the database
-- [ ] Tailwind CSS, responsive
-- [ ] Completed tasks look completed: strike-through text, faded colours
-- [ ] Sorting by creation date and by deadline
-- [ ] Not `react-beautiful-dnd`: it is deprecated and not guaranteed to work with React 19
+- [x] The data source is reached only through the Express API
+- [x] Input validation: no empty title, no title over 100 characters, checked in the form **and** on the server (`400 Bad Request`)
+- [x] Task state (`pending` / `completed`) is stored in the database
+- [x] Tailwind CSS, responsive
+- [x] Completed tasks look completed: strike-through text, faded colours
+- [x] Sorting by creation date and by deadline
+- [x] Not `react-beautiful-dnd`: it is deprecated and not guaranteed to work with React 19
 - [ ] Deploy: client on Netlify, API on Render (or Railway), with a shareable link
 
 ## 5. Challenges
 
-- [ ] Categories `Work`, `Personal`, `Shopping`, with a dropdown and colour-coded labels
-- [ ] Accounts with bcrypt and JWT; people see only their own tasks
-- [ ] Offline task creation with IndexedDB, synced when the connection returns
-- [ ] Overdue tasks are highlighted, and a "Due today" section sits on top of the list
+- [x] Categories `Work`, `Personal`, `Shopping`, with a dropdown and colour-coded labels
+- [x] Accounts with bcrypt and JWT; people see only their own tasks
+- [x] Offline task creation with IndexedDB, synced when the connection returns
+- [x] Overdue tasks are highlighted, and a "Due today" section sits on top of the list
 
 ## 6. Bonus challenges
 
-- [ ] Recurring tasks: `Daily`, `Weekly`
-- [ ] Export as CSV or JSON, and import from either
-- [ ] Share a list with another user, read-only or with edit permission
+- [x] Recurring tasks: `Daily`, `Weekly`
+- [x] Export as CSV or JSON, and import from either
+- [x] Share a list with another user, read-only or with edit permission
 
 ## 7. Tudor bot (our addition)
 
 Tudor reads your pending tasks and tells you what to do, using a small LLM.
 
-- [ ] A chat panel, open from anywhere in the app, with a one-tap "What do I have to do?"
-- [ ] Free questions too, such as "what can wait until tomorrow?"
+- [x] A chat panel, open from anywhere in the app, with a one-tap "What do I have to do?"
+- [x] Free questions too, such as "what can wait until tomorrow?"
 - [ ] The answer is short: what comes first and why (overdue, then due today, then the rest)
 - [ ] Tudor answers in the language of the question (Romanian or English)
 - [ ] Tudor talks only about tasks that exist and never invents one
-- [ ] The model is called from the Express API, so the key never reaches the browser
-- [ ] Model: Claude Haiku 5.5 (`claude-haiku-5-5`), the small and cheap Claude model
+- [x] The model is called from the Express API, so the key never reaches the browser
+- [x] Model: Claude Haiku 5.5 (`claude-haiku-5-5`), the small and cheap Claude model
 
-## 8. Decisions
+## 8. TickTick-style features
+
+The first seven are written and type-check, but their browser test has not passed yet, so they stay unticked.
+
+- [ ] Subtasks, each with its own checkbox
+- [ ] Priorities (low, medium, high) and sorting by priority
+- [ ] Tags and notes on a task
+- [ ] Search in titles, notes and tags
+- [ ] Calendar view by month
+- [ ] Eisenhower matrix view
+- [ ] Focus timer (pomodoro)
+- [ ] Reminders and notifications
+- [ ] Times and durations, not only dates
+- [ ] Typing a date in words ("tomorrow at 5")
+- [ ] Your own lists, folders and sections
+- [ ] Board (kanban) and timeline views
+- [ ] More repeat rules: monthly, weekdays, every N days
+- [ ] Habit tracker
+- [ ] Statistics
+- [ ] Comments, attachments and assigning tasks in shared lists
+- [ ] Undo, bin and templates
+- [ ] Phone apps and widgets
+
+## 9. Known problems
+
+Found in review. Only the second was reproduced; confirm the others before changing code.
+
+- Ticking, unticking and ticking a recurring task again adds the next occurrence twice (`useTasks.ts`).
+- A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
+- With two tabs open, logging in as someone else in one tab affects the other (`App.tsx`).
+- A newly shared list appears only after a reload, and a list that is no longer shared stays visible until then (`Workspace.tsx`).
+- Export leaves out the creation date (`transfer.ts`).
+- Reloading the page while offline does not work, because there is no service worker.
+- Excel with Romanian settings saves CSV with semicolons, which the import refuses.
+
+## 10. Decisions
 
 | Question | Choice | Why |
 |---|---|---|

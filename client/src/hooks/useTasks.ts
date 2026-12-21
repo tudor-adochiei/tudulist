@@ -26,6 +26,10 @@ export interface TaskStore {
 function draftNextOccurrence(task: Task): TaskDraft {
   return {
     title: task.title,
+    notes: task.notes,
+    priority: task.priority,
+    tags: task.tags,
+    subtasks: task.subtasks.map(({ title }) => ({ id: crypto.randomUUID(), title, done: false })),
     category: task.category,
     deadline: nextDeadline(task, today()),
     recurrence: task.recurrence,

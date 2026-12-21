@@ -1,15 +1,20 @@
 import { useId, useState } from "react";
 import {
   CATEGORIES,
+  NOTES_MAX_LENGTH,
+  PRIORITIES,
   RECURRENCES,
+  TAG_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   type Category,
+  type Priority,
   type Recurrence,
   type TaskFields as Fields,
 } from "../../../shared/types.ts";
 
 const COUNT_FROM = TITLE_MAX_LENGTH - 20;
 const RECURRENCE_LABELS: Record<Recurrence, string> = { none: "Never", daily: "Daily", weekly: "Weekly" };
+const PRIORITY_LABELS: Record<Priority, string> = { none: "None", low: "Low", medium: "Medium", high: "High" };
 const LABEL = "mb-1 block text-xs text-ink-soft";
 const INPUT = "h-10 w-full min-w-0 rounded border border-line bg-sheet px-2 text-base";
 
@@ -28,16 +33,27 @@ function titleProblem(title: string): string | null {
   return null;
 }
 
+function parseTags(text: string): string[] {
+  return [...new Set(text.split(",").map((tag) => tag.trim()).filter((tag) => tag !== ""))];
+}
+
+function tagsProblem(tags: string[]): string | null {
+  const long = tags.find((tag) => tag.length > TAG_MAX_LENGTH);
+  return long ? `The tag "${long}" is longer than ${TAG_MAX_LENGTH} characters.` : null;
+}
+
 export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, onCancel }: TaskFieldsProps) {
   const id = useId();
   const [fields, setFields] = useState(initial);
+  const [tagText, setTagText] = useState(initial.tags.join(", "));
   const [submitted, setSubmitted] = useState(false);
   const title = fields.title.trim();
-  const problem = submitted ? titleProblem(title) : null;
+  const tags = parseTags(tagText);
+  const problem = submitted ? (titleProblem(title) ?? tagsProblem(tags)) : null;
 
   function submit() {
     setSubmitted(true);
-    if (!titleProblem(title)) onSubmit({ ...fields, title });
+    if (!titleProblem(title) && !tagsProblem(tags)) onSubmit({ ...fields, title, tags });
   }
 
   return (
@@ -47,7 +63,7 @@ export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, 
         event.preventDefault();
         submit();
       }}
-      className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
+      className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4"
     >
       <div className="col-span-full">
         <div className="flex justify-between">
@@ -83,6 +99,7 @@ export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, 
         <input
           id={`${id}-deadline`}
           type="date"
+          max="9999-12-31"
           value={fields.deadline ?? ""}
           onChange={(event) => setFields({ ...fields, deadline: event.target.value || null })}
           className={INPUT}
@@ -120,7 +137,50 @@ export function TaskFields({ initial, labels, submitLabel, autoFocus, onSubmit, 
           ))}
         </select>
       </div>
-      <div className="flex items-end justify-end gap-2">
+      <div className="min-w-0">
+        <label htmlFor={`${id}-priority`} className={LABEL}>
+          {labels.priority}
+        </label>
+        <select
+          id={`${id}-priority`}
+          value={fields.priority}
+          onChange={(event) => setFields({ ...fields, priority: event.target.value as Priority })}
+          className={INPUT}
+        >
+          {PRIORITIES.map((priority) => (
+            <option key={priority} value={priority}>
+              {PRIORITY_LABELS[priority]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="min-w-0">
+        <label htmlFor={`${id}-tags`} className={LABEL}>
+          {labels.tags}
+        </label>
+        <input
+          id={`${id}-tags`}
+          value={tagText}
+          placeholder="school, exam"
+          autoComplete="off"
+          onChange={(event) => setTagText(event.target.value)}
+          className={INPUT}
+        />
+      </div>
+      <div className="min-w-0 sm:col-span-2">
+        <label htmlFor={`${id}-notes`} className={LABEL}>
+          {labels.notes}
+        </label>
+        <textarea
+          id={`${id}-notes`}
+          rows={1}
+          value={fields.notes}
+          maxLength={NOTES_MAX_LENGTH}
+          onChange={(event) => setFields({ ...fields, notes: event.target.value })}
+          className={`${INPUT} py-2`}
+        />
+      </div>
+      <div className="col-span-full flex items-end justify-end gap-2 sm:col-span-1">
         {onCancel && (
           <button type="button" onClick={onCancel} className="h-10 rounded px-2 text-sm text-ink-soft hover:text-pen">
             Cancel

@@ -1,26 +1,40 @@
 import {
   CATEGORIES,
+  NOTES_MAX_LENGTH,
+  PRIORITIES,
   RECURRENCES,
   STATUSES,
+  TAG_MAX_LENGTH,
   TITLE_MAX_LENGTH,
+  type Subtask,
   type TaskDraft,
 } from "../../../shared/types.ts";
 
-const COLUMNS = ["title", "category", "deadline", "recurrence", "status"] as const;
+const COLUMNS = ["title", "notes", "category", "priority", "tags", "deadline", "recurrence", "status", "subtasks"] as const;
 type Column = (typeof COLUMNS)[number];
 type RawTask = Partial<Record<Column, unknown>>;
 
 const BOM = "\uFEFF";
 
 export function toCsv(tasks: TaskDraft[]): string {
-  const rows = tasks.map((task) => COLUMNS.map((column) => writeCell(task[column] ?? "")));
+  const rows = tasks.map((task) => COLUMNS.map((column) => writeCell(cellText(task, column))));
   return BOM + [COLUMNS, ...rows].map((cells) => cells.join(",") + "\r\n").join("");
 }
 
+function cellText(task: TaskDraft, column: Column): string {
+  if (column === "tags") return task.tags.join(", ");
+  if (column === "subtasks") return task.subtasks.map(({ title, done }) => `[${done ? "x" : " "}] ${title}`).join("\n");
+  return task[column] ?? "";
+}
+
 export function toJson(tasks: TaskDraft[]): string {
-  const drafts: TaskDraft[] = tasks.map(({ title, category, deadline, recurrence, status }) => ({
+  const drafts = tasks.map(({ title, notes, category, priority, tags, deadline, recurrence, status, subtasks }) => ({
     title,
+    notes,
     category,
+    priority,
+    tags,
+    subtasks: subtasks.map((subtask) => ({ title: subtask.title, done: subtask.done })),
     deadline,
     recurrence,
     status,
@@ -78,6 +92,10 @@ function readCells(cells: string[], positions: Record<Column, number>): RawTask 
   const read = (column: Column) => unescapeFormula(cells[positions[column]] ?? "");
   return {
     title: read("title"),
+    notes: read("notes"),
+    priority: read("priority"),
+    tags: read("tags").split(",").map((tag) => tag.trim()).filter((tag) => tag !== ""),
+    subtasks: read("subtasks").split(/\r?\n/).filter((line) => line !== "").map((line) => ({ title: line.replace(/^\[[x ]\] /, ""), done: line.startsWith("[x]") })),
     category: read("category"),
     deadline: read("deadline") || null,
     recurrence: read("recurrence"),
@@ -88,6 +106,10 @@ function readCells(cells: string[], positions: Record<Column, number>): RawTask 
 function readTask(raw: RawTask, row: number): TaskDraft {
   return {
     title: readTitle(raw.title, row),
+    notes: readNotes(raw.notes, row),
+    priority: readChoice("priority", PRIORITIES, raw.priority, row),
+    tags: readTags(raw.tags, row),
+    subtasks: readSubtasks(raw.subtasks, row),
     category: readChoice("category", CATEGORIES, raw.category, row),
     deadline: readDeadline(raw.deadline, row),
     recurrence: readChoice("recurrence", RECURRENCES, raw.recurrence, row),
@@ -102,6 +124,30 @@ function readTitle(value: unknown, row: number): string {
     throw rowError(row, `the title is longer than ${TITLE_MAX_LENGTH} characters`);
   }
   return title;
+}
+
+function readNotes(value: unknown, row: number): string {
+  if (typeof value !== "string" || value.length > NOTES_MAX_LENGTH) {
+    throw rowError(row, `the notes must be text of at most ${NOTES_MAX_LENGTH} characters`);
+  }
+  return value;
+}
+
+function readTags(value: unknown, row: number): string[] {
+  const valid = (tag: unknown) => typeof tag === "string" && tag.trim() !== "" && tag.length <= TAG_MAX_LENGTH;
+  if (!Array.isArray(value) || !value.every(valid)) {
+    throw rowError(row, `each tag must have between 1 and ${TAG_MAX_LENGTH} characters`);
+  }
+  return value;
+}
+
+function readSubtasks(value: unknown, row: number): Subtask[] {
+  if (!Array.isArray(value)) throw rowError(row, "the subtasks must be a list");
+  return value.map((item: { title?: unknown; done?: unknown } | null) => ({
+    id: crypto.randomUUID(),
+    title: readTitle(item?.title, row),
+    done: item?.done === true,
+  }));
 }
 
 function readDeadline(value: unknown, row: number): string | null {

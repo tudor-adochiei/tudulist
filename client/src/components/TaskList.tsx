@@ -11,7 +11,7 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import type { Task } from "../../../shared/types.ts";
+import { PRIORITIES, type Task } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { today } from "../lib/dates.ts";
 import { positionBetween } from "../lib/position.ts";
@@ -24,7 +24,12 @@ const COMPARE: Record<Sort, (a: Task, b: Task) => number> = {
   position: (a, b) => a.position - b.position,
   createdAt: (a, b) => b.createdAt.localeCompare(a.createdAt),
   deadline: (a, b) => (a.deadline ?? NO_DEADLINE).localeCompare(b.deadline ?? NO_DEADLINE),
+  priority: (a, b) => PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority),
 };
+
+function matches(task: Task, search: string): boolean {
+  return [task.title, task.notes, ...task.tags].join("\n").toLowerCase().includes(search.trim().toLowerCase());
+}
 
 const NO_MATCHES: Record<Filter, string> = {
   all: "This page is still blank.",
@@ -37,16 +42,19 @@ interface TaskListProps {
   canEdit: boolean;
   filter: Filter;
   sort: Sort;
+  search: string;
 }
 
-export function TaskList({ store, canEdit, filter, sort }: TaskListProps) {
+export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps) {
   const sensors = useSensors(
     useSensor(MouseSensor),
     useSensor(TouchSensor),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  const visible = store.tasks.filter((task) => filter === "all" || task.status === filter).toSorted(COMPARE[sort]);
+  const visible = store.tasks
+    .filter((task) => (filter === "all" || task.status === filter) && matches(task, search))
+    .toSorted(COMPARE[sort]);
   const isDueToday = (task: Task) => task.status === "pending" && task.deadline === today();
   const dueToday = visible.filter(isDueToday);
   const sections = [
@@ -77,7 +85,7 @@ export function TaskList({ store, canEdit, filter, sort }: TaskListProps) {
       </p>
     );
   }
-  if (visible.length === 0) return <p className="py-8 pr-4 pl-15 text-ink-soft">{NO_MATCHES[filter]}</p>;
+  if (visible.length === 0) return <p className="py-8 pr-4 pl-15 text-ink-soft">{search.trim() ? "No task matches this search." : NO_MATCHES[filter]}</p>;
 
   return sections.map(({ heading, tasks }) => (
     <section key={heading}>

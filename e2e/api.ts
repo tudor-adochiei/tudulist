@@ -53,7 +53,11 @@ function makeTask(ownerId: string, title: string, position: number): Task {
     id: randomUUID(),
     ownerId,
     title,
+    notes: "",
     category: "Work",
+    priority: "none",
+    tags: [],
+    subtasks: [],
     deadline: null,
     recurrence: "none",
     status: "pending",
@@ -139,12 +143,19 @@ await check("an unknown category, a bad date and a missing body are refused (400
 
 await check("an object where a string belongs is refused (400)", async () => {
   const task = makeTask(ana.user.id, "Bad", 9);
-  for (const field of ["id", "ownerId", "title", "category", "deadline", "recurrence", "status", "position", "createdAt"]) {
+  for (const field of ["id", "ownerId", "title", "notes", "category", "priority", "tags", "subtasks", "deadline", "recurrence", "status", "position", "createdAt"]) {
     assertRefused(await call("POST", "/tasks", ana.token, { ...task, [field]: { $ne: null } }), 400);
   }
   assertRefused(await call("PATCH", `/tasks/${milk.id}`, ana.token, { title: { $ne: null } }), 400);
   assertRefused(await call("GET", "/tasks?ownerId[$ne]=x", ana.token), 400);
   assertRefused(await call("GET", "/tasks", ana.token), 400);
+});
+
+await check("a bad priority, a subtask without title and an empty tag are refused (400)", async () => {
+  const task = makeTask(ana.user.id, "Bad", 9);
+  assertRefused(await call("POST", "/tasks", ana.token, { ...task, priority: "urgent" }), 400);
+  assertRefused(await call("POST", "/tasks", ana.token, { ...task, subtasks: [{ id: randomUUID(), title: "", done: false }] }), 400);
+  assertRefused(await call("POST", "/tasks", ana.token, { ...task, tags: [""] }), 400);
 });
 
 await check("change a task", async () => {

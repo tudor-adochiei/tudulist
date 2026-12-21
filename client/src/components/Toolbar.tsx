@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { Status } from "../../../shared/types.ts";
 
 export type Filter = "all" | Status;
-export type Sort = "position" | "createdAt" | "deadline";
+export type Sort = "position" | "createdAt" | "deadline" | "priority";
 
 const FILTERS: [Filter, string][] = [
   ["all", "All"],
@@ -14,6 +14,7 @@ const SORTS: [Sort, string][] = [
   ["position", "My order"],
   ["createdAt", "Creation date"],
   ["deadline", "Deadline"],
+  ["priority", "Priority"],
 ];
 
 interface ToolbarProps {
@@ -21,9 +22,11 @@ interface ToolbarProps {
   onFilter: (filter: Filter) => void;
   sort: Sort;
   onSort: (sort: Sort) => void;
+  search: string;
+  onSearch: (search: string) => void;
 }
 
-export function Toolbar({ filter, onFilter, sort, onSort }: ToolbarProps) {
+export function Toolbar({ filter, onFilter, sort, onSort, search, onSearch }: ToolbarProps) {
   const sortId = useId();
 
   return (
@@ -41,6 +44,14 @@ export function Toolbar({ filter, onFilter, sort, onSort }: ToolbarProps) {
           </button>
         ))}
       </div>
+      <input
+        type="search"
+        aria-label="Search tasks"
+        placeholder="Search"
+        value={search}
+        onChange={(event) => onSearch(event.target.value)}
+        className="h-10 w-32 min-w-0 flex-1 rounded border border-line bg-sheet px-2 text-base sm:text-sm"
+      />
       <div className="flex items-center gap-2 text-sm">
         <label htmlFor={sortId} className="text-ink-soft">
           Sort by

@@ -1,14 +1,19 @@
 import {
   CATEGORIES,
+  NOTES_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   PERMISSIONS,
+  PRIORITIES,
   RECURRENCES,
   STATUSES,
+  TAG_MAX_LENGTH,
   TITLE_MAX_LENGTH,
   type Category,
   type Permission,
+  type Priority,
   type Recurrence,
   type Status,
+  type Subtask,
   type Task,
   type TaskPatch,
 } from "../../shared/types.ts";
@@ -85,6 +90,10 @@ export function parseTask(body: unknown): Task {
     id: parseUuid(input.id, "id"),
     ownerId: parseString(input.ownerId, "ownerId"),
     title: parseTitle(input.title),
+    notes: parseNotes(input.notes),
+    priority: parsePriority(input.priority),
+    tags: parseTags(input.tags),
+    subtasks: parseSubtasks(input.subtasks),
     category: parseCategory(input.category),
     status: parseStatus(input.status),
     recurrence: parseRecurrence(input.recurrence),
@@ -96,6 +105,10 @@ export function parseTask(body: unknown): Task {
 
 const patchParsers: { [Field in keyof Required<TaskPatch>]: (value: unknown) => Task[Field] } = {
   title: parseTitle,
+  notes: parseNotes,
+  priority: parsePriority,
+  tags: parseTags,
+  subtasks: parseSubtasks,
   category: parseCategory,
   status: parseStatus,
   recurrence: parseRecurrence,
@@ -122,6 +135,45 @@ function parseTitle(value: unknown): string {
     throw new HttpError(400, `The title must have between 1 and ${TITLE_MAX_LENGTH} characters`);
   }
   return title;
+}
+
+function parseNotes(value: unknown): string {
+  const notes = parseString(value, "notes");
+  if (notes.length > NOTES_MAX_LENGTH) {
+    throw new HttpError(400, `The notes must have at most ${NOTES_MAX_LENGTH} characters`);
+  }
+  return notes;
+}
+
+function parsePriority(value: unknown): Priority {
+  return parseOneOf(value, PRIORITIES, "priority");
+}
+
+function parseList(value: unknown, name: string): unknown[] {
+  if (!Array.isArray(value)) throw new HttpError(400, `${name} must be a list`);
+  return value;
+}
+
+function parseTags(value: unknown): string[] {
+  return parseList(value, "tags").map(parseTag);
+}
+
+function parseTag(value: unknown): string {
+  const tag = parseString(value, "tag").trim();
+  if (tag === "" || tag.length > TAG_MAX_LENGTH) {
+    throw new HttpError(400, `A tag must have between 1 and ${TAG_MAX_LENGTH} characters`);
+  }
+  return tag;
+}
+
+function parseSubtasks(value: unknown): Subtask[] {
+  return parseList(value, "subtasks").map(parseSubtask);
+}
+
+function parseSubtask(value: unknown): Subtask {
+  const { id, title, done } = parseObject(value);
+  if (typeof done !== "boolean") throw new HttpError(400, "done must be true or false");
+  return { id: parseUuid(id, "id"), title: parseTitle(title), done };
 }
 
 function parseCategory(value: unknown): Category {

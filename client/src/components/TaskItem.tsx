@@ -1,9 +1,10 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useState } from "react";
-import type { Category, Task, TaskFields as Fields } from "../../../shared/types.ts";
+import type { Category, Priority, Task, TaskFields as Fields } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { formatDeadline, today } from "../lib/dates.ts";
+import { Subtasks } from "./Subtasks.tsx";
 import { TaskFields } from "./TaskFields.tsx";
 
 const LABELS = {
@@ -11,6 +12,9 @@ const LABELS = {
   deadline: "Edit deadline",
   category: "Edit category",
   recurrence: "Edit repeats",
+  priority: "Edit priority",
+  tags: "Edit tags",
+  notes: "Edit notes",
 };
 
 const CATEGORY_COLOURS: Record<Category, string> = {
@@ -18,6 +22,8 @@ const CATEGORY_COLOURS: Record<Category, string> = {
   Personal: "bg-personal-soft text-personal",
   Shopping: "bg-shopping-soft text-shopping",
 };
+
+const PRIORITY_MARKS: Record<Priority, string> = { none: "", low: "Low", medium: "! Medium", high: "!! High" };
 
 const PENCIL = "M4 20h4L19 9l-4-4L4 16v4z";
 const BIN = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13";
@@ -81,7 +87,15 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
       {editing ? (
         <div className="min-w-0 flex-1 px-3 py-2">
           <TaskFields
-            initial={{ title: task.title, category: task.category, deadline: task.deadline, recurrence: task.recurrence }}
+            initial={{
+              title: task.title,
+              notes: task.notes,
+              category: task.category,
+              priority: task.priority,
+              tags: task.tags,
+              deadline: task.deadline,
+              recurrence: task.recurrence,
+            }}
             labels={LABELS}
             submitLabel="Save"
             autoFocus
@@ -96,6 +110,7 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-xs text-ink-soft">
             <span className={`rounded px-1.5 py-0.5 font-medium ${CATEGORY_COLOURS[task.category]}`}>{task.category}</span>
+            {task.priority !== "none" && <span className="font-semibold text-ink">{PRIORITY_MARKS[task.priority]}</span>}
             {overdue && <span className="font-semibold text-teacher">Overdue</span>}
             {task.deadline && <span className={overdue ? "text-teacher" : ""}>{formatDeadline(task.deadline)}</span>}
             {task.recurrence !== "none" && (
@@ -104,6 +119,11 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
                 {task.recurrence === "daily" ? "Every day" : "Every week"}
               </span>
             )}
+            {task.tags.map((tag) => (
+              <span key={tag} className="text-pen">
+                #{tag}
+              </span>
+            ))}
           </div>
           {canEdit && (
             <div className="flex sm:col-start-2 sm:row-span-2 sm:row-start-1">
@@ -127,6 +147,10 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
               )}
             </div>
           )}
+          {task.notes && (
+            <p className="col-span-full pr-3 pb-1 text-sm break-words whitespace-pre-wrap text-ink-soft">{task.notes}</p>
+          )}
+          <Subtasks task={task} canEdit={canEdit} onChange={(subtasks) => store.update(task.id, { subtasks })} />
         </div>
       )}
     </li>

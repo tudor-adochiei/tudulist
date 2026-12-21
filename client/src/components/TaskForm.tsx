@@ -2,14 +2,30 @@ import { useState } from "react";
 import type { TaskDraft, TaskFields as Fields } from "../../../shared/types.ts";
 import { TaskFields } from "./TaskFields.tsx";
 
-const EMPTY: Fields = { title: "", category: "Personal", deadline: null, recurrence: "none" };
-const LABELS = { title: "Task", deadline: "Deadline", category: "Category", recurrence: "Repeats" };
+const EMPTY: Fields = {
+  title: "",
+  notes: "",
+  category: "Personal",
+  priority: "none",
+  tags: [],
+  deadline: null,
+  recurrence: "none",
+};
+const LABELS = {
+  title: "Task",
+  notes: "Notes",
+  category: "Category",
+  priority: "Priority",
+  tags: "Tags",
+  deadline: "Deadline",
+  recurrence: "Repeats",
+};
 
 export function TaskForm({ onAdd }: { onAdd: (draft: TaskDraft) => void }) {
   const [added, setAdded] = useState(0);
 
   function add(fields: Fields) {
-    onAdd({ ...fields, status: "pending" });
+    onAdd({ ...fields, status: "pending", subtasks: [] });
     setAdded(added + 1);
   }
 

@@ -87,7 +87,7 @@ async function addTask(title: string, options: { category?: string; deadline?: s
 /** The titles on the page, from top to bottom. */
 function shownTitles(): Promise<string[]> {
   return page.getByRole("listitem").getByRole("checkbox").evaluateAll((boxes) =>
-    boxes.map((box) => box.getAttribute("aria-label") ?? (box as HTMLInputElement).labels?.[0]?.textContent?.trim() ?? ""),
+    boxes.map((box) => box.getAttribute("aria-label") ?? (box as HTMLInputElement).labels?.[0]?.textContent?.trim() ?? "").filter((name) => !name.startsWith("Subtask ")),
   );
 }
 
@@ -203,6 +203,30 @@ await check("edit a task", async () => {
   );
 });
 
+await check("priority, tags, notes, subtasks, search and views", async () => {
+  await page.getByLabel("Priority", { exact: true }).selectOption({ label: "High" });
+  await page.getByLabel("Tags", { exact: true }).fill("school, exam");
+  await page.getByLabel("Notes", { exact: true }).fill("Chapter 3");
+  await addTask("Study maths");
+  for (const text of ["High", "#school", "#exam", "Chapter 3"]) await visible(item("Study maths").getByText(text));
+  await button("Add a subtask to Study maths").click();
+  await page.getByLabel("New subtask for Study maths").fill("Exercise 1");
+  await page.keyboard.press("Enter");
+  await checkbox("Subtask Exercise 1").click();
+  await onServer("the finished subtask", (all) => all.some((task) => task.subtasks.some((one) => one.title === "Exercise 1" && one.done)));
+  await page.getByLabel("Search tasks").fill("maths");
+  await gone(checkbox("Call the bank"));
+  await page.getByLabel("Search tasks").fill("");
+  for (const view of ["Calendar", "Matrix"]) {
+    await button(view).click();
+    await visible(page.getByRole("region", { name: view, exact: true }));
+  }
+  await button("List").click();
+  await visible(page.getByRole("region", { name: "Focus timer" }));
+  await button("Delete Study maths").click();
+  await onServer("the delete", (all) => !all.some((task) => task.title === "Study maths"));
+});
+
 await check("delete a task", async () => {
   await button("Delete Buy milk").click();
   await gone(checkbox("Buy milk"));
@@ -241,7 +265,7 @@ await check("a daily task comes back tomorrow once completed", async () => {
   const tasks = await onServer("the next occurrence", (all) => all.filter((task) => task.title === "Take the vitamins").length === 2);
   const copies = tasks.filter((task) => task.title === "Take the vitamins").map((task) => [task.status, task.deadline, task.recurrence]);
   assert.deepEqual(copies.toSorted(), [["completed", day(0), "daily"], ["pending", day(1), "daily"]]);
-  await page.waitForFunction(() => document.querySelectorAll("li input[type=checkbox]:not(:checked)").length === 5);
+  await page.waitForFunction(() => document.querySelectorAll("li input[type=checkbox]:not(:checked, [aria-label^=Subtask])").length === 5);
 });
 
 await check("a task added offline is kept and synced", async () => {
@@ -313,7 +337,7 @@ await check("log out and in again: the tasks are still there", async () => {
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await button("Log in").click();
   await visible(checkbox("Written offline"));
-  await page.waitForFunction((expected) => document.querySelectorAll("li input[type=checkbox]").length === expected, count);
+  await page.waitForFunction((expected) => document.querySelectorAll("li input[type=checkbox]:not([aria-label^=Subtask])").length === expected, count);
 });
 
 await check("no errors in the browser", async () => {

@@ -1,4 +1,6 @@
 export const TITLE_MAX_LENGTH = 100;
+export const NOTES_MAX_LENGTH = 2000;
+export const TAG_MAX_LENGTH = 30;
 export const PASSWORD_MIN_LENGTH = 8;
 export const QUESTION_MAX_LENGTH = 500;
 
@@ -7,6 +9,9 @@ export type Category = (typeof CATEGORIES)[number];
 
 export const STATUSES = ["pending", "completed"] as const;
 export type Status = (typeof STATUSES)[number];
+
+export const PRIORITIES = ["none", "low", "medium", "high"] as const;
+export type Priority = (typeof PRIORITIES)[number];
 
 export const RECURRENCES = ["none", "daily", "weekly"] as const;
 export type Recurrence = (typeof RECURRENCES)[number];
@@ -24,17 +29,26 @@ export interface Session {
   user: User;
 }
 
+export interface Subtask {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
 /** The fields a person fills in. */
 export interface TaskFields {
   title: string;
+  notes: string;
   category: Category;
+  priority: Priority;
+  tags: string[];
   /** "YYYY-MM-DD" */
   deadline: string | null;
   recurrence: Recurrence;
 }
 
 /** What the add form and an imported file produce. */
-export type TaskDraft = TaskFields & { status: Status };
+export type TaskDraft = TaskFields & { status: Status; subtasks: Subtask[] };
 
 export interface Task extends TaskDraft {
   /** A UUID made in the browser. */
