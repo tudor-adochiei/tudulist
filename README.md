@@ -21,7 +21,7 @@ Then get the project: on its GitHub page, click **Code**, then **Download ZIP**.
 ### On a Mac
 
 1. Open your Downloads folder. If you see `tudulist-main.zip`, double-click it.
-2. Open Terminal (press Command+Space, type `Terminal`, press Return) and go to the project:
+2. Open Terminal (press Command+Space, type `Terminal`, press Return) and go to the project. If your Mac asks whether Terminal may access your Downloads folder, allow it:
 
    ```bash
    cd ~/Downloads/tudulist-main
