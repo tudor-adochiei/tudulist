@@ -2,7 +2,7 @@
 
 What is left, in order. Details are in [SPEC.md](SPEC.md).
 
-1. **Try Tudor with a real API key.** Only a fake Gemini API has been used. Check that answers are short, in the right language, about real tasks, and that a higher priority comes first.
+1. **Fix Tudor's answers.** A test with the real Gemini showed that he sometimes answers in the language of the tasks instead of the question, sometimes puts today's tasks before overdue ones, and gives up when Google is busy. The panel also scrolls past the start of a long answer.
 2. **Deploy.** Follow README.md: MongoDB Atlas, Render, Netlify.
 3. **Fix the known problems** in SPEC.md section 9. Start with recurring tasks added twice and drops between equal positions.
 4. **More TickTick features** (SPEC.md section 8), most useful first:
