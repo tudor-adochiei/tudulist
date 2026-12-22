@@ -1,7 +1,7 @@
 import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
 import { Router } from "express";
 import type { Collection } from "mongodb";
-import { QUESTION_MAX_LENGTH, type BotAnswer, type BotQuestion } from "../../shared/types.ts";
+import { PRIORITIES, QUESTION_MAX_LENGTH, type BotAnswer, type BotQuestion } from "../../shared/types.ts";
 import type { TaskDocument } from "./db.ts";
 import { HttpError, parseDate, parseObject, parseString } from "./validation.ts";
 
@@ -10,9 +10,9 @@ const SYSTEM_PROMPT = `You are Tudor, a friendly and direct classmate who helps 
 Each message holds today's date, the student's pending tasks as JSON, and their question.
 
 How to answer:
-- Say what to do first and why. Overdue tasks come first, then tasks due today, then the rest. Within each of these groups, a higher priority comes first.
+- Say what to do first and why. The tasks are already in the right order: overdue, then due today, then the rest, each by priority. Keep that order.
 - Each task's "due" field already says whether it is overdue or due today. Trust it.
-- Answer in the language of the question: Romanian or English.
+- When the question is about one task, name its open subtasks: the steps still left.
 - Stay under 120 words. Write plain text, with no Markdown.
 - Mention only tasks that are in the list. Never invent one.
 - If the list is empty, say cheerfully that there is nothing left to do.
@@ -27,10 +27,19 @@ function parseQuestion(body: unknown): BotQuestion {
   return { question, today: parseDate(input.today, "today") };
 }
 
-function dueLabel(deadline: string | null, today: string): string {
+/** Lower comes first. */
+const DUE_RANK = { overdue: 0, today: 1, later: 2, "no deadline": 2 };
+
+function dueLabel(deadline: string | null, today: string): keyof typeof DUE_RANK {
   if (deadline === null) return "no deadline";
   if (deadline < today) return "overdue";
-  return deadline === today ? "due today" : "later";
+  return deadline === today ? "today" : "later";
+}
+
+/** In the order to do them. A small model makes mistakes when it has to sort the list itself. */
+function sortTasks(tasks: TaskDocument[], today: string): TaskDocument[] {
+  const rank = (task: TaskDocument) => DUE_RANK[dueLabel(task.deadline, today)];
+  return tasks.toSorted((a, b) => rank(a) - rank(b) || PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority));
 }
 
 function describeTask(task: TaskDocument, today: string) {
@@ -40,8 +49,10 @@ function describeTask(task: TaskDocument, today: string) {
 }
 
 function userMessage({ question, today }: BotQuestion, tasks: TaskDocument[]): string {
-  const list = JSON.stringify(tasks.map((task) => describeTask(task, today)));
-  return `Today is ${today}.\n\nPending tasks:\n${list}\n\nQuestion: ${question}`;
+  const list = JSON.stringify(sortTasks(tasks, today).map((task) => describeTask(task, today)));
+  // Next to the question, because from the system prompt the language of the tasks often won.
+  const languageRule = "Answer in the language of this question, Romanian or English, even if the tasks are in the other one.";
+  return `Today is ${today}.\n\nPending tasks:\n${list}\n\nQuestion: ${question}\n\n${languageRule}`;
 }
 
 function requireApiKey(): string {
@@ -58,6 +69,8 @@ async function askGemini(apiKey: string, contents: string): Promise<GenerateCont
     config: {
       systemInstruction: SYSTEM_PROMPT,
       thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      // 503 means that Google is busy. Asking again a moment later usually works.
+      httpOptions: { retryOptions: { attempts: 3, httpStatusCodes: [503] } },
     },
   });
 }

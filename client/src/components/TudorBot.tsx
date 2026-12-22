@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 import { QUESTION_MAX_LENGTH } from "../../../shared/types.ts";
 import { askTudor } from "../lib/api.ts";
 
@@ -23,14 +23,16 @@ export function TudorBot() {
   const [error, setError] = useState<string | null>(null);
   const openButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const lastQuestion = useRef<HTMLParagraphElement>(null);
+  const lastQuestionIndex = messages.findLastIndex(({ from }) => from === "me");
 
   useEffect(() => {
     if (open) field.current?.focus();
   }, [open]);
 
+  // An answer starts with what to do first, so the question above it goes to the top of the panel.
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
+    lastQuestion.current?.scrollIntoView();
   }, [open, messages, thinking, error]);
 
   function addMessage(message: Message) {
@@ -101,7 +103,7 @@ export function TudorBot() {
             </button>
           </header>
 
-          <div aria-live="polite" className="flex min-h-40 flex-1 flex-col gap-3 overflow-y-auto p-4">
+          <div aria-live="polite" className="flex min-h-40 flex-1 scroll-pt-4 flex-col gap-3 overflow-y-auto p-4">
             {messages.length === 0 && (
               <TudorNote text="Ask me what comes first. I only look at your own pending tasks." />
             )}
@@ -109,14 +111,13 @@ export function TudorBot() {
               message.from === "tudor" ? (
                 <TudorNote key={index} text={message.text} />
               ) : (
-                <MyQuestion key={index} text={message.text} />
+                <MyQuestion key={index} text={message.text} ref={index === lastQuestionIndex ? lastQuestion : null} />
               ),
             )}
             {thinking && <p className="font-hand text-ink-soft">Tudor is thinking…</p>}
             {error && (
               <p className="rounded-md border border-ink px-3 py-2 text-sm font-medium">{error}</p>
             )}
-            <div ref={end} />
           </div>
 
           <div className="flex flex-col gap-2 border-t border-line bg-sheet p-3 sm:rounded-b-lg">
@@ -163,9 +164,9 @@ function TudorNote({ text }: { text: string }) {
   );
 }
 
-function MyQuestion({ text }: { text: string }) {
+function MyQuestion({ text, ref }: { text: string; ref: Ref<HTMLParagraphElement> }) {
   return (
-    <p className="ml-6 self-end rounded-md bg-pen-soft px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap text-ink">
+    <p ref={ref} className="ml-6 self-end rounded-md bg-pen-soft px-3 py-2 text-sm wrap-anywhere whitespace-pre-wrap text-ink">
       {text}
     </p>
   );

@@ -469,6 +469,22 @@ await check("the Tudor panel opens", async () => {
   await visible(checkbox("Written offline"));
 });
 
+await check("a long answer from Tudor opens at its start", async () => {
+  const reply = `Start with this one. ${"Then do the next one. ".repeat(40)}`;
+  await page.route("**/api/bot", (route) => route.fulfill({ json: { reply } }));
+  await button("Ask Tudor").click();
+  const panel = page.getByRole("dialog", { name: "Tudor" });
+  await panel.getByRole("button", { name: "What do I have to do?" }).click();
+  const answer = panel.getByText("Start with this one.");
+  await visible(answer);
+  await page.waitForTimeout(200); // the panel scrolls just after the answer appears
+  const [title, start] = await Promise.all([panel.getByRole("heading").boundingBox(), answer.boundingBox()]);
+  assert.ok(start!.y > title!.y + title!.height, `the answer starts at ${start!.y}px, under the panel's title`);
+  await page.unroute("**/api/bot");
+  await page.reload();
+  await visible(checkbox("Written offline"));
+});
+
 let csv = "";
 
 await check("export JSON and CSV", async () => {
