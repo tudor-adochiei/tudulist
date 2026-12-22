@@ -118,6 +118,12 @@ await check("an object instead of a password or email is refused (400)", async (
 await check("no token and a bad token are refused (401)", async () => {
   assertRefused(await call("GET", `/tasks?ownerId=${ana.user.id}`), 401);
   assertRefused(await call("GET", `/tasks?ownerId=${ana.user.id}`, "not-a-token"), 401);
+  const [header, , signature] = ana.token.split(".");
+  const encode = (part: object) => Buffer.from(JSON.stringify(part)).toString("base64url");
+  const forged = `${header}.${encode({ sub: ana.user.id })}.${signature}`;
+  const unsigned = `${encode({ alg: "none", typ: "JWT" })}.${encode({ sub: ana.user.id })}.`;
+  assertRefused(await call("GET", `/tasks?ownerId=${ana.user.id}`, forged), 401);
+  assertRefused(await call("GET", `/tasks?ownerId=${ana.user.id}`, unsigned), 401);
 });
 
 await check("create a task", async () => {

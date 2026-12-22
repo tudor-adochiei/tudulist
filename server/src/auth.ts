@@ -9,6 +9,8 @@ import { HttpError, parseLogin, parseRegistration, type Credentials } from "./va
 
 const BCRYPT_ROUNDS = 12;
 const TOKEN_LIFETIME = "30d";
+/** One secret key signs and checks. A quantum computer breaks RSA and elliptic curves, not this. */
+const TOKEN_ALGORITHM = "HS256";
 
 export function authRouter(users: Collection<UserDocument>, jwtSecret: string): Router {
   const router = Router();
@@ -60,7 +62,7 @@ async function checkCredentials(
 }
 
 function createSession(user: UserDocument, jwtSecret: string): Session {
-  const token = jwt.sign({}, jwtSecret, { subject: user._id, expiresIn: TOKEN_LIFETIME });
+  const token = jwt.sign({}, jwtSecret, { algorithm: TOKEN_ALGORITHM, subject: user._id, expiresIn: TOKEN_LIFETIME });
   return { token, user: { id: user._id, email: user.email } };
 }
 
@@ -74,7 +76,7 @@ function readUserId(authorization: string | undefined, jwtSecret: string): strin
 
 function verifyToken(token: string, jwtSecret: string): JwtPayload {
   try {
-    return jwt.verify(token, jwtSecret) as JwtPayload;
+    return jwt.verify(token, jwtSecret, { algorithms: [TOKEN_ALGORITHM] }) as JwtPayload;
   } catch {
     throw new HttpError(401, "Your session has ended. Log in again");
   }
