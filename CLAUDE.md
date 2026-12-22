@@ -20,7 +20,7 @@ The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SE
 - `server/src/`: `index.ts` starts, `app.ts` wires routes and the error handler, `db.ts` connects, then one file per resource: `auth.ts`, `tasks.ts`, `subtasks.ts`, `shares.ts`, `bot.ts`. `validation.ts` turns an unknown body into a typed value or throws a 400.
 - `client/src/lib/`: no React here. `api.ts` (fetch), `session.ts` (token), `localDb.ts` (IndexedDB), `sync.ts` (outbox), `dates.ts`, `recurrence.ts`, `position.ts`, `tags.ts`, `transfer.ts` (CSV and JSON).
 - `client/src/hooks/useTasks.ts`: the only way components read or change tasks.
-- `client/src/components/`: one component per file. `Workspace.tsx` switches between the list, `CalendarView` and `MatrixView`; the last two only read tasks.
+- `client/src/components/`: one component per file. `Workspace.tsx` switches between the list, `CalendarView` and `MatrixView`; the last two only read tasks. `TaskList.tsx` knows which edit forms are open and keeps those tasks in place, because moving or hiding one would lose what is typed.
 
 ## API
 

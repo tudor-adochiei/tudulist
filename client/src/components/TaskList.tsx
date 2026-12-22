@@ -11,6 +11,7 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { useState } from "react";
 import { PRIORITIES, type Task } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { today } from "../lib/dates.ts";
@@ -38,6 +39,12 @@ const NO_MATCHES: Record<Filter, string> = {
   completed: "Nothing completed yet. Tick a task when it is done.",
 };
 
+/** An open edit form: its task as it was when the form opened, and the section it was in. */
+interface OpenForm {
+  task: Task;
+  dueToday: boolean;
+}
+
 interface TaskListProps {
   store: TaskStore;
   canEdit: boolean;
@@ -53,10 +60,15 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
+  // Moving or hiding a task would throw away what is typed in its form, so it keeps its place until the form closes.
+  const [openForms, setOpenForms] = useState<OpenForm[]>([]);
+  const formOf = (task: Task) => openForms.find((form) => form.task.id === task.id);
+  const placedAs = (task: Task) => formOf(task)?.task ?? task;
+
   const visible = store.tasks
-    .filter((task) => (filter === "all" || task.status === filter) && matches(task, search))
-    .toSorted(COMPARE[sort]);
-  const isDueToday = (task: Task) => task.status === "pending" && task.deadline === today();
+    .filter((task) => formOf(task) || ((filter === "all" || task.status === filter) && matches(task, search)))
+    .toSorted((a, b) => COMPARE[sort](placedAs(a), placedAs(b)));
+  const isDueToday = (task: Task) => formOf(task)?.dueToday ?? (task.status === "pending" && task.deadline === today());
   const dueToday = visible.filter(isDueToday);
   // The key is not the heading: when a key changes, React rebuilds the section and loses what is typed in it.
   const sections = [
@@ -100,7 +112,16 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
         <SortableContext items={tasks} strategy={verticalListSortingStrategy}>
           <ul>
             {tasks.map((task) => (
-              <TaskItem key={task.id} task={task} store={store} canEdit={canEdit} canReorder={canEdit && sort === "position"} />
+              <TaskItem
+                key={task.id}
+                task={task}
+                store={store}
+                canEdit={canEdit}
+                canReorder={canEdit && sort === "position"}
+                opened={formOf(task)?.task}
+                onOpen={() => setOpenForms([...openForms, { task, dueToday: isDueToday(task) }])}
+                onClose={() => setOpenForms(openForms.filter((form) => form.task.id !== task.id))}
+              />
             ))}
           </ul>
         </SortableContext>

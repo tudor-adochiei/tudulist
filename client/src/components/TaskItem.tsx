@@ -1,6 +1,5 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useState } from "react";
 import type { Category, Priority, Task, TaskFields as Fields, TaskPatch } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { formatDeadline, today } from "../lib/dates.ts";
@@ -52,12 +51,14 @@ interface TaskItemProps {
   store: TaskStore;
   canEdit: boolean;
   canReorder: boolean;
+  /** The task as it was when its edit form opened; undefined while the form is closed. */
+  opened: Task | undefined;
+  onOpen: () => void;
+  onClose: () => void;
 }
 
-export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
-  /** The task as it was when its edit form opened; null while the form is closed. */
-  const [opened, setOpened] = useState<Task | null>(null);
-  const sortable = useSortable({ id: task.id, disabled: !canReorder || opened !== null });
+export function TaskItem({ task, store, canEdit, canReorder, opened, onOpen, onClose }: TaskItemProps) {
+  const sortable = useSortable({ id: task.id, disabled: !canReorder || opened !== undefined });
   const completed = task.status === "completed";
   const overdue = !completed && task.deadline !== null && task.deadline < today();
   const button = "grid size-10 place-items-center rounded text-ink-soft";
@@ -65,7 +66,7 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
   function save(before: Task, after: Fields) {
     const patch = changedFields(before, after);
     if (Object.keys(patch).length > 0) store.update(task.id, patch);
-    setOpened(null);
+    onClose();
   }
 
   return (
@@ -102,7 +103,7 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
             submitLabel="Save"
             autoFocus
             onSubmit={(fields) => save(opened, fields)}
-            onCancel={() => setOpened(null)}
+            onCancel={onClose}
           />
         </div>
       ) : (
@@ -129,7 +130,7 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
           </div>
           {canEdit && (
             <div className="flex sm:col-start-2 sm:row-span-2 sm:row-start-1">
-              <button type="button" aria-label={`Edit ${task.title}`} onClick={() => setOpened(task)} className={`${button} hover:text-pen`}>
+              <button type="button" aria-label={`Edit ${task.title}`} onClick={onOpen} className={`${button} hover:text-pen`}>
                 {icon(PENCIL, "size-4.5")}
               </button>
               <button type="button" aria-label={`Delete ${task.title}`} onClick={() => store.remove(task.id)} className={`${button} hover:text-teacher`}>

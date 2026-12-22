@@ -70,6 +70,12 @@ async function onServer(what: string, holds: (tasks: Task[]) => boolean): Promis
   return tasks;
 }
 
+async function pathOf(title: string): Promise<string> {
+  const task = (await serverTasks()).find((one) => one.title === title);
+  assert.ok(task, `"${title}" is not on the server`);
+  return `/tasks/${task.id}`;
+}
+
 /** A change made on another device, which this page has not seen yet. */
 async function changeElsewhere(path: string, patch: TaskPatch | SubtaskPatch) {
   const response = await fetch(API + path, {
@@ -79,6 +85,9 @@ async function changeElsewhere(path: string, patch: TaskPatch | SubtaskPatch) {
   });
   assert.ok(response.ok, `the other device got ${response.status}`);
 }
+
+/** The page also does this by itself every 30 seconds. */
+const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const checkbox = (title: string) => page.getByRole("checkbox", { name: title, exact: true });
@@ -293,16 +302,14 @@ await check("the calendar and the matrix show a task in its place", async () => 
 });
 
 await check("saving an edit sends only what changed, so a change from another device stays", async () => {
-  const all = await serverTasks();
-  const pathOf = (title: string) => `/tasks/${all.find((task) => task.title === title)!.id}`;
   const firstPatch = page.waitForRequest((request) => request.method() === "PATCH");
   await button("Edit Call the bank").click();
   await button("Save").click();
   // Nothing was changed, so the first request must come from the second visit to the form.
   await button("Edit Call the bank").click();
-  await changeElsewhere(pathOf("Call the bank"), { priority: "high" });
-  await changeElsewhere(pathOf("Buy milk"), { notes: "Two bottles" });
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await changeElsewhere(await pathOf("Call the bank"), { priority: "high" });
+  await changeElsewhere(await pathOf("Buy milk"), { notes: "Two bottles" });
+  await refresh();
   // The list has refreshed behind the form, which still says None.
   await visible(item("Buy milk").getByText("Two bottles"));
   await page.getByLabel("Edit notes", { exact: true }).fill("Ask about the card");
@@ -325,6 +332,46 @@ await check("an open edit form keeps its text when the sections change", async (
   await button("Cancel").click();
   await checkbox("Write the report").click();
   await visible(page.getByRole("heading", { name: "Other tasks" }));
+});
+
+await check("a task keeps its place and its typed text until its edit form closes", async () => {
+  const notes = page.getByLabel("Edit notes", { exact: true });
+  const search = page.getByLabel("Search tasks");
+  const dueToday = page.locator("section").filter({ has: page.getByRole("heading", { name: "Due today" }) });
+
+  // Ticked before saving: a completed task is not due any more.
+  await button("Edit Write the report").click();
+  await notes.fill("Add the chart");
+  await checkbox("Write the report").click();
+  await onServer("the tick", (all) => all.some((task) => task.title === "Write the report" && task.status === "completed"));
+  assert.equal(await notes.inputValue(), "Add the chart");
+  await button("Save").click();
+  await gone(dueToday);
+  await checkbox("Write the report").click();
+  await visible(dueToday.getByText("Add the chart"));
+
+  // Neither the filter nor the search matches the task being edited.
+  await button("Edit Call the bank").click();
+  await notes.fill("Ask about the loan");
+  await button("Completed").click();
+  await search.fill("nothing like this");
+  await gone(checkbox("Buy milk"));
+  assert.equal(await notes.inputValue(), "Ask about the loan");
+  await search.fill("");
+  await button("All").click();
+
+  // Another device moves the task to today.
+  await changeElsewhere(await pathOf("Call the bank"), { deadline: day(0) });
+  await changeElsewhere(await pathOf("Buy milk"), { notes: "Three bottles" });
+  await refresh();
+  await visible(item("Buy milk").getByText("Three bottles"));
+  assert.equal(await dueToday.getByRole("checkbox", { name: "Call the bank", exact: true }).count(), 0);
+  assert.equal(await notes.inputValue(), "Ask about the loan");
+  await button("Save").click();
+  await visible(dueToday.getByText("Ask about the loan"));
+  await changeElsewhere(await pathOf("Call the bank"), { deadline: day(-1) });
+  await refresh();
+  await visible(item("Call the bank").getByText("Overdue"));
 });
 
 await check("the focus timer starts, pauses and resets", async () => {

@@ -87,7 +87,7 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 
 Seen happening:
 
-- An open edit form closes, and what was typed is lost, when its own task leaves its place in the list: a task due today is ticked before saving, the filter hides it, or someone else moves its deadline to or from today (`TaskList.tsx`).
+- A new subtask that is typed but not added yet is lost when its task moves to another section or the filter hides it (`Subtasks.tsx`). Edit forms do not have this problem, because `TaskList.tsx` keeps their task in place.
 - A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
 - On a phone the add form fills most of the first screen, so the tasks start below it (`TaskForm.tsx`).
 
@@ -109,5 +109,6 @@ Found by reading the code; confirm them before changing anything:
 | Task ids | UUIDs made in the browser | A task made offline keeps its id, and sending it twice cannot duplicate it |
 | Order | `position` is a number; a moved task gets the midpoint of its neighbours | One `PATCH` per move |
 | Changes to a task | Only what was changed is sent: the edited fields, or one subtask | Two people can work on the same task without undoing each other |
+| Open edit forms | The task keeps its place in the list until its form closes | Moving or hiding it would lose what is typed |
 | Recurring tasks | Completing one adds the next occurrence | Works offline through the same path |
 | Client to API | Always `/api`, proxied by Vite in development and by Netlify in production | No CORS and no API address in the client |

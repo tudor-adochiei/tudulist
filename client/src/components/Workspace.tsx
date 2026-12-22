@@ -37,7 +37,8 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
 
   const share = received.find(({ owner }) => owner.id === openOwnerId);
   const canEdit = share?.permission !== "read";
-  const store = useTasks(session, share?.owner.id ?? session.user.id, onSignedOut);
+  const ownerId = share?.owner.id ?? session.user.id;
+  const store = useTasks(session, ownerId, onSignedOut);
   const error = store.error ?? sharesError;
   const pending = store.tasks.filter((task) => task.status === "pending").length;
 
@@ -84,7 +85,7 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
               </label>
               <select
                 id={listId}
-                value={share?.owner.id ?? session.user.id}
+                value={ownerId}
                 onChange={(event) => setOpenOwnerId(event.target.value)}
                 className="h-10 min-w-40 flex-1 rounded border border-line bg-sheet px-2 text-sm sm:max-w-64"
               >
@@ -149,7 +150,7 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
                 <span>{store.tasks.length - pending} completed</span>
               </p>
             </div>
-            <TaskList store={store} canEdit={canEdit} filter={filter} sort={sort} search={search} />
+            <TaskList key={ownerId} store={store} canEdit={canEdit} filter={filter} sort={sort} search={search} />
           </>
         )}
       </main>
