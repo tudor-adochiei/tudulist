@@ -4,11 +4,51 @@ A task list with Tudor, a bot that reads your tasks and tells you what to do fir
 
 What the app must do is in [SPEC.md](SPEC.md). How the code is organised is in [CLAUDE.md](CLAUDE.md).
 
+## What the handout asks
+
+Every point of "Project 4. List of tasks", and where to find it:
+
+| The handout asks for | Try it in the app | In the code |
+| --- | --- | --- |
+| **General** | | |
+| Enter a task, and keep it when the program restarts | **Add a task**, at the top of the list | [`tasks.ts`](server/src/tasks.ts) |
+| As many tasks as you want, but never an empty one | Press **Add task** with nothing typed | [`TaskFields.tsx`](client/src/components/TaskFields.tsx), [`validation.ts`](server/src/validation.ts) |
+| Show all tasks in a user-friendly interface | **List**, **Calendar** and **Matrix** | [`TaskList.tsx`](client/src/components/TaskList.tsx), [`CalendarView.tsx`](client/src/components/CalendarView.tsx), [`MatrixView.tsx`](client/src/components/MatrixView.tsx) |
+| Remove a task that is completed | The tick box completes a task, the bin deletes it | [`TaskItem.tsx`](client/src/components/TaskItem.tsx) |
+| **The application must include** | | |
+| A form: title, optional deadline, category | **Add a task** | [`TaskForm.tsx`](client/src/components/TaskForm.tsx) |
+| Status `pending` / `completed`, filters by status, sorting by creation date or deadline | **All**, **Pending**, **Completed** and the **My order** menu above the list | [`Toolbar.tsx`](client/src/components/Toolbar.tsx), [`TaskList.tsx`](client/src/components/TaskList.tsx) |
+| Complete, edit and delete a task | The tick box, the pencil and the bin. On a phone the bin is inside the edit form | [`TaskItem.tsx`](client/src/components/TaskItem.tsx) |
+| A counter of pending and completed tasks | At the top right of the list | [`ListView.tsx`](client/src/components/ListView.tsx) |
+| **Technical specifications** | | |
+| React (Vite), and our own Express 5 API: `GET`, `POST`, `PATCH` and `DELETE` on `/api/tasks` |  | [`api.ts`](client/src/lib/api.ts), [`tasks.ts`](server/src/tasks.ts) |
+| Data stored in MongoDB |  | [`db.ts`](server/src/db.ts) |
+| Drag-and-drop with `@dnd-kit`, the order saved on the server as `position` | Drag a task by the dots on its right | [`TaskList.tsx`](client/src/components/TaskList.tsx), [`position.ts`](client/src/lib/position.ts) |
+| **Constraints** | | |
+| Data reached only through the Express API |  | [`api.ts`](client/src/lib/api.ts) |
+| No empty task and none over 100 characters, checked in the form and on the server (`400 Bad Request`) | Type more than 100 characters and press **Add task** | [`TaskFields.tsx`](client/src/components/TaskFields.tsx), [`validation.ts`](server/src/validation.ts) |
+| The status is stored in the database |  | [`types.ts`](shared/types.ts) |
+| Tailwind CSS, responsive | Make the window narrow, or open the app on a phone | [`index.css`](client/src/index.css) |
+| Completed tasks look completed: struck through, faded | **Completed tasks**, at the end of the list | [`TaskItem.tsx`](client/src/components/TaskItem.tsx) |
+| `react-beautiful-dnd` is not used, because it is deprecated |  | [`package.json`](client/package.json) |
+| Deployed on Netlify and Render, with a link to share | **Not done yet.** The steps are in [Deploy it](#deploy-it) | [`netlify.toml`](netlify.toml), [`render.yaml`](render.yaml) |
+| **Challenges** | | |
+| Categories, with a dropdown and colour-coded labels | The category menu in the form, and the label on each task | [`categories.ts`](client/src/lib/categories.ts) |
+| Log-in with bcrypt and JWT; people see only their own tasks | The log-in page | [`auth.ts`](server/src/auth.ts) |
+| Tasks created offline with IndexedDB, sent when the connection returns | Stop the app with Control+C, add a task in the open page, start the app again | [`localDb.ts`](client/src/lib/localDb.ts), [`sync.ts`](client/src/lib/sync.ts) |
+| Overdue tasks highlighted, and "Due today" on top of the list | Add a task for yesterday and one for today | [`TaskItem.tsx`](client/src/components/TaskItem.tsx), [`TaskList.tsx`](client/src/components/TaskList.tsx) |
+| **Bonus challenges** | | |
+| Recurring tasks: daily, weekly | The **No repeat** menu in the form. Completing the task adds the next one | [`recurrence.ts`](client/src/lib/recurrence.ts) |
+| Export as CSV or JSON, and import | **Import tasks**, **Export CSV** and **Export JSON**, in the menu | [`transfer.ts`](client/src/lib/transfer.ts) |
+| Share a list with another user, read-only or with edit permission | **Share**, in the menu | [`ShareDialog.tsx`](client/src/components/ShareDialog.tsx), [`shares.ts`](server/src/shares.ts) |
+
+We also added Tudor, subtasks, priorities, tags, notes, search, a calendar, a matrix, a focus timer, undo after a delete and dark mode, and made it [ready for quantum computers](#ready-for-quantum-computers).
+
 ## Run it
 
 You need three free things:
 
-1. **Node** 22.18 or later. Install the LTS version from https://nodejs.org/en/download: the `.pkg` installer on a Mac (macOS 13.5 or later), the `.msi` one on Windows.
+1. **Node** 24.5 or later. Install the LTS version from https://nodejs.org/en/download: the `.pkg` installer on a Mac (macOS 13.5 or later), the `.msi` one on Windows.
 2. **A MongoDB database.** On a Mac, the steps below put one on your computer, with no sign-up. On Windows, sign up for MongoDB Atlas at https://www.mongodb.com/cloud/atlas/register, then:
    1. Click **Create**, choose **M0** (the free one) and click **Create** again.
    2. Copy the password it suggests, then click **Create Database User**.
@@ -108,14 +148,20 @@ To stop the app, press Ctrl+C. Next time you need only steps 2, 6 and 7.
 | Line | Value |
 | --- | --- |
 | `MONGODB_URI` | If MongoDB runs on your own computer, keep the address in the file. With Atlas, the address you copied, with your password in place of `<db_password>`. |
-| `JWT_SECRET` | Any long random text, without spaces |
+| `JWT_SECRET` | The secret key that signs log-ins. Make one with the command below |
 | `GEMINI_API_KEY` | Your Gemini key |
 | `PORT` | Leave it at 3000 |
+
+This makes a key for `JWT_SECRET`, on a Mac and on Windows:
+
+```bash
+node -p "require('crypto').randomBytes(32).toString('hex')"
+```
 
 ### If it does not start
 
 - `npm` is not found: close the window and open a new one, so that it notices Node.
-- `JWT_SECRET is missing`: that line in `server/.env` is empty.
+- `JWT_SECRET is missing` or `JWT_SECRET is too short`: make a key with the command above and put it in that line of `server/.env`.
 - `ECONNREFUSED 127.0.0.1:27017`: the database on your computer is not running, so start it (step 5 on a Mac). If you use Atlas, its address is not in `server/.env` yet.
 - `querySrv ENOTFOUND`: the address in `MONGODB_URI` does not exist. Copy it from Atlas again.
 - `bad auth`: the password in `MONGODB_URI` is wrong.
@@ -145,7 +191,35 @@ npm run e2e
 
 ## Deploy it
 
-1. **MongoDB Atlas**: create a free cluster and a database user, then copy the connection string. Render's free plan has no fixed address, so allow access from anywhere (`0.0.0.0/0`) and use a strong password.
-2. **Render**: choose New, then Blueprint, and pick this repository. It reads `render.yaml` and asks for `MONGODB_URI` and `GEMINI_API_KEY`. Google's [terms](https://aistudio.google.com/docs/terms) allow the free tier for your own tests, but an app offered to people in the EU, Switzerland or the UK needs a key from a project with billing turned on.
-3. **netlify.toml**: replace the address in `to` with the one Render gave your API, and push.
+You need three free accounts: MongoDB Atlas for the data, Render for the API and Netlify for the page. Sign up to Render and Netlify with your GitHub account, so that they can see this repository.
+
+1. **Atlas**: create a free database, as in [Run it](#run-it). Then, under **Network Access**, click **Add IP Address** and allow access from anywhere (`0.0.0.0/0`), so that Render can reach it. Use a strong password.
+2. **Render**: click **New**, then **Blueprint**, and pick this repository. It reads `render.yaml` and asks for two values: `MONGODB_URI` is the address from Atlas with your password in it, and `GEMINI_API_KEY` is your Gemini key. When it is done, copy the address of `tudulist-api`.
+3. **netlify.toml**: if that address is not `https://tudulist-api.onrender.com`, open this file on GitHub, click the pencil, replace the address in `to` and commit.
 4. **Netlify**: add a new project from this repository. It reads `netlify.toml`. The address it gives you is the link to share.
+
+Render's free server [falls asleep](https://render.com/docs/faq) after 15 minutes without visitors and needs about a minute to wake up. Open the link a minute before you show it to someone.
+
+Google's [terms](https://aistudio.google.com/docs/terms) allow the free tier for your own tests, but an app offered to people in the EU, Switzerland or the UK needs a key from a project with billing turned on.
+
+## Ready for quantum computers
+
+A quantum computer could one day break RSA and elliptic curves, and then read HTTPS traffic that somebody recorded years before. It does not break hashes, or secret keys that are long enough. So this is what the app relies on:
+
+| What | Protected by |
+| --- | --- |
+| Passwords in the database | bcrypt, in [`auth.ts`](server/src/auth.ts) |
+| Log-in tokens | HMAC-SHA256 with a key of 256 random bits. The server does not start with a shorter one: [`index.ts`](server/src/index.ts) |
+| The browser's connection to Netlify | HTTPS with X25519MLKEM768, a key exchange made for this. [Netlify uses it on every site](https://www.netlify.com/blog/netlify-post-quantum-posture/), and current versions of Chrome, Edge, Firefox and Safari ask for it |
+| Netlify's connection to Render | The same key exchange, going by their documents: Netlify offers it, and Render is [behind Cloudflare](https://render.com/docs/ddos-protection), which [accepts it](https://developers.cloudflare.com/ssl/post-quantum-cryptography/) |
+| Our server's connections to MongoDB Atlas and Gemini | Our side asks for the same key exchange first. Node does that since 22.20 and 24.5, which is why [`package.json`](package.json) requires those |
+
+To see it on the deployed app, open it in Chrome, press F12 (Option+Command+I on a Mac), open the **Security** tab and reload the page. Under **Connection** it says `X25519MLKEM768`. If you do not see the tab, it is in the **⋮** menu, under **More tools**, and may be called **Privacy and security**.
+
+To check any other address, put it at the end of this command. It says `yes` only if that server accepts the new key exchange:
+
+```bash
+node -e "const host = process.argv[1]; require('tls').connect({ host, port: 443, servername: host, ecdhCurve: 'X25519MLKEM768' }, () => { console.log('yes'); process.exit(); }).on('error', (error) => console.log('no:', error.message));" tudulist-api.onrender.com
+```
+
+Two things are not in our hands. MongoDB does not say whether Atlas accepts this key exchange; if it does not, that one connection uses the older kind. And the certificates of all websites are still signed the older way. That cannot be used on recorded traffic, only by somebody who already has such a computer.

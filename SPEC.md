@@ -31,7 +31,7 @@ A React app that shows a list of tasks. Tasks are kept in a permanent store, so 
 - [x] Input validation: no empty title, no title over 100 characters, checked in the form **and** on the server (`400 Bad Request`)
 - [x] Task state (`pending` / `completed`) is stored in the database
 - [x] Tailwind CSS, responsive
-- [x] Completed tasks look completed: strike-through text, faded colours
+- [x] Completed tasks look completed: strike-through text, faded colours, and a section of their own at the end of the list
 - [x] Sorting by creation date and by deadline
 - [x] Not `react-beautiful-dnd`: it is deprecated and not guaranteed to work with React 19
 - [ ] Deploy: client on Netlify, API on Render (or Railway), with a shareable link
@@ -73,6 +73,7 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 - [x] Calendar view by month
 - [x] Eisenhower matrix view
 - [x] Focus timer (pomodoro)
+- [x] Undo after deleting a task
 - [ ] Reminders and notifications
 - [ ] Times and durations, not only dates
 - [ ] Typing a date in words ("tomorrow at 5")
@@ -82,23 +83,18 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 - [ ] Habit tracker
 - [ ] Statistics
 - [ ] Comments, attachments and assigning tasks in shared lists
-- [ ] Undo, bin and templates
+- [ ] Bin and templates
 - [ ] Phone apps and widgets
 
 ## 9. Known problems
 
 Seen happening:
 
-- A new subtask that is typed but not added yet is lost when its task moves to another section or the filter hides it (`Subtasks.tsx`). Edit forms do not have this problem, because `TaskList.tsx` keeps their task in place.
-- A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
 - Tudor is a small model and can slip. In about 40 test answers he once put an overdue task after the tasks due today, although the server sends them in the right order (`bot.ts`). Clashing priorities and a list of 12 tasks did not bring it back. He also once used the English word "overdue" in a Romanian answer.
-- On a phone the add form fills most of the first screen, so the tasks start below it (`TaskForm.tsx`).
 
 Found by reading the code; confirm them before changing anything:
 
-- Ticking, unticking and ticking a recurring task again adds the next occurrence twice (`useTasks.ts`).
 - With two tabs open, logging in as someone else in one tab affects the other (`App.tsx`).
-- A newly shared list appears only after a reload, and a list that is no longer shared stays visible until then (`Workspace.tsx`).
 - Export leaves out the creation date (`transfer.ts`).
 - Reloading the page while offline does not work, because there is no service worker.
 - Excel with Romanian settings saves CSV with semicolons, which the import refuses.
@@ -110,8 +106,9 @@ Found by reading the code; confirm them before changing anything:
 | Storage | MongoDB | Render and Railway wipe local files on redeploy, so a JSON file would lose tasks |
 | Online and offline | One path: every change goes to IndexedDB and an outbox, then syncs | No second set of code for offline |
 | Task ids | UUIDs made in the browser | A task made offline keeps its id, and sending it twice cannot duplicate it |
-| Order | `position` is a number; a moved task gets the midpoint of its neighbours | One `PATCH` per move |
+| Order | `position` is a number; a moved task gets a random place around the middle of its neighbours | One `PATCH` per move, and two devices never choose the same place |
 | Changes to a task | Only what was changed is sent: the edited fields, or one subtask | Two people can work on the same task without undoing each other |
 | Open edit forms | The task keeps its place in the list until its form closes | Moving or hiding it would lose what is typed |
-| Recurring tasks | Completing one adds the next occurrence | Works offline through the same path |
+| Recurring tasks | Completing one adds the next occurrence, which takes over the repeat | Works offline through the same path, and ticking the old one again adds nothing |
+| Quantum computers | bcrypt and HMAC-SHA256 with a 256-bit key; for HTTPS a Node version that asks for X25519MLKEM768 first | A quantum computer will break RSA and elliptic curves, but not these |
 | Client to API | Always `/api`, proxied by Vite in development and by Netlify in production | No CORS and no API address in the client |
