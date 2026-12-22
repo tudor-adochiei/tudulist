@@ -9,7 +9,7 @@ What the app must do is in [SPEC.md](SPEC.md). How the code is organised is in [
 You need three free things:
 
 1. **Node** 22.18 or later. Install the LTS version from https://nodejs.org/en/download: the `.pkg` installer on a Mac (macOS 13.5 or later), the `.msi` one on Windows.
-2. **A MongoDB database.** Sign up for MongoDB Atlas at https://www.mongodb.com/cloud/atlas/register, then:
+2. **A MongoDB database.** On a Mac, the steps below put one on your computer, with no sign-up. On Windows, sign up for MongoDB Atlas at https://www.mongodb.com/cloud/atlas/register, then:
    1. Click **Create**, choose **M0** (the free one) and click **Create** again.
    2. Copy the password it suggests, then click **Create Database User**.
    3. Click **Add My Current IP Address**, unless your address is already there.
@@ -33,7 +33,25 @@ Then get the project: on its GitHub page, click **Code**, then **Download ZIP**.
    npm install
    ```
 
-4. Create the settings file and open it:
+4. Put MongoDB in a `mongodb` folder in your home folder. You do this only once, and it needs about 1 GB:
+
+   ```bash
+   mkdir -p ~/mongodb/data && curl -fL "https://fastdl.mongodb.org/osx/mongodb-macos-$(uname -m)-9.0.9.tgz" | tar -xz -C ~/mongodb --strip-components 1
+   ```
+
+5. Start the database:
+
+   ```bash
+   nohup ~/mongodb/bin/mongod --dbpath ~/mongodb/data --logpath ~/mongodb/log.txt > /dev/null 2>&1 &
+   ```
+
+   Wait 5 seconds, then check that it answers. You should see `database is running`:
+
+   ```bash
+   nc -z 127.0.0.1 27017 && echo "database is running" || tail -3 ~/mongodb/log.txt
+   ```
+
+6. Create the settings file and open it:
 
    ```bash
    cp server/.env.example server/.env
@@ -43,16 +61,16 @@ Then get the project: on its GitHub page, click **Code**, then **Download ZIP**.
    open -e server/.env
    ```
 
-5. Fill it in ([what goes in it](#what-goes-in-serverenv)) and save it with Command+S.
-6. Start the app:
+7. Fill it in ([what goes in it](#what-goes-in-serverenv)) and save it with Command+S.
+8. Start the app:
 
    ```bash
    npm run dev
    ```
 
-7. When you see `API on http://localhost:3000`, open http://localhost:5173 and create an account.
+9. When you see `API on http://localhost:3000`, open http://localhost:5173 and create an account.
 
-To stop the app, press Control+C. Next time you need only steps 2, 6 and 7.
+To stop the app, press Control+C. Next time you need only steps 2, 8 and 9. After you restart your Mac, start the database again too (step 5).
 
 ### On Windows
 
@@ -89,7 +107,7 @@ To stop the app, press Ctrl+C. Next time you need only steps 2, 6 and 7.
 
 | Line | Value |
 | --- | --- |
-| `MONGODB_URI` | The address from Atlas, with your password in place of `<db_password>`. If you run MongoDB on your own computer, keep the address in the file. |
+| `MONGODB_URI` | If MongoDB runs on your own computer, keep the address in the file. With Atlas, the address you copied, with your password in place of `<db_password>`. |
 | `JWT_SECRET` | Any long random text, without spaces |
 | `GEMINI_API_KEY` | Your Gemini key |
 | `PORT` | Leave it at 3000 |
@@ -97,8 +115,19 @@ To stop the app, press Ctrl+C. Next time you need only steps 2, 6 and 7.
 ### If it does not start
 
 - `npm` is not found: close the window and open a new one, so that it notices Node.
+- `JWT_SECRET is missing`: that line in `server/.env` is empty.
+- `ECONNREFUSED 127.0.0.1:27017`: the database on your computer is not running, so start it (step 5 on a Mac). If you use Atlas, its address is not in `server/.env` yet.
+- `querySrv ENOTFOUND`: the address in `MONGODB_URI` does not exist. Copy it from Atlas again.
 - `bad auth`: the password in `MONGODB_URI` is wrong.
-- `MongoServerSelectionError`: the database cannot be reached. If you use Atlas, your address may have changed: open **IP Access List** under **Network Access**, click **Add IP Address** and add your current one.
+- `MongoServerSelectionError` with Atlas: your own address may have changed. Open **IP Access List** under **Network Access**, click **Add IP Address** and add your current one.
+
+### Delete all accounts and tasks
+
+This empties the database on your own computer, and you cannot undo it. Log out in the app, then run this in the project folder and start the app again:
+
+```bash
+node -e 'const { MongoClient } = require("mongodb"); (async () => { const c = await MongoClient.connect("mongodb://localhost:27017/tudulist"); await c.db().dropDatabase(); await c.close(); console.log("all accounts and tasks deleted"); })()'
+```
 
 ## Test it
 
