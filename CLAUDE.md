@@ -68,3 +68,5 @@ A Romanian maths notebook ("caiet de matematică"): squared paper, blue ballpoin
 ## Tudor
 
 `server/src/bot.ts` makes one call to `gemini-3.5-flash-lite` with the pending tasks of the person who asks. Titles, notes, tags and subtasks are user data: they go in the user message, never in the system prompt.
+
+The server sorts the tasks before it sends them, because a small model makes mistakes when it has to sort them itself. The rule about the language of the answer stays next to the question: from the system prompt, the language of the tasks often won.

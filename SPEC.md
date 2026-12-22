@@ -55,10 +55,12 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 
 - [x] A chat panel, open from anywhere in the app, with a one-tap "What do I have to do?"
 - [x] Free questions too, such as "what can wait until tomorrow?"
-- [ ] The answer is short: what comes first and why (overdue, then due today, then the rest; within each, a higher priority first)
-- [ ] Tudor answers in the language of the question (Romanian or English)
-- [ ] Tudor talks only about tasks that exist and never invents one
+- [x] The answer is short: what comes first and why (overdue, then due today, then the rest; within each, a higher priority first)
+- [x] Tudor answers in the language of the question (Romanian or English)
+- [x] Tudor talks only about tasks that exist and never invents one
 - [x] Tudor sees each task's priority, notes, tags and unfinished subtasks
+- [x] When Google is busy, the server asks again, up to two more times
+- [x] A long answer opens at its start
 - [x] The model is called from the Express API, so the key never reaches the browser
 - [x] Model: Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), a small Google model with a free tier
 
@@ -89,6 +91,7 @@ Seen happening:
 
 - A new subtask that is typed but not added yet is lost when its task moves to another section or the filter hides it (`Subtasks.tsx`). Edit forms do not have this problem, because `TaskList.tsx` keeps their task in place.
 - A task cannot be dropped between two tasks with the same `position`, which happens when two devices add tasks before syncing (`position.ts`).
+- Tudor is a small model and can slip. In about 40 test answers he once put an overdue task after the tasks due today, although the server sends them in the right order (`bot.ts`). Clashing priorities and a list of 12 tasks did not bring it back. He also once used the English word "overdue" in a Romanian answer.
 - On a phone the add form fills most of the first screen, so the tasks start below it (`TaskForm.tsx`).
 
 Found by reading the code; confirm them before changing anything:
