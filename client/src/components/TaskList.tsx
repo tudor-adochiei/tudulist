@@ -58,9 +58,14 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
     .toSorted(COMPARE[sort]);
   const isDueToday = (task: Task) => task.status === "pending" && task.deadline === today();
   const dueToday = visible.filter(isDueToday);
+  // The key is not the heading: when a key changes, React rebuilds the section and loses what is typed in it.
   const sections = [
-    { heading: "Due today", tasks: dueToday },
-    { heading: dueToday.length > 0 ? "Other tasks" : "Tasks", tasks: visible.filter((task) => !isDueToday(task)) },
+    { key: "today", heading: "Due today", tasks: dueToday },
+    {
+      key: "others",
+      heading: dueToday.length > 0 ? "Other tasks" : "Tasks",
+      tasks: visible.filter((task) => !isDueToday(task)),
+    },
   ].filter((section) => section.tasks.length > 0);
 
   // Neighbours come from the full list, so tasks hidden by the filter keep their place.
@@ -88,8 +93,8 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
   }
   if (visible.length === 0) return <p className="py-8 pr-4 pl-15 text-ink-soft">{search.trim() ? "No task matches this search." : NO_MATCHES[filter]}</p>;
 
-  return sections.map(({ heading, tasks }) => (
-    <section key={heading}>
+  return sections.map(({ key, heading, tasks }) => (
+    <section key={key}>
       <h2 className="border-b border-line pt-4 pb-1 pl-15 font-hand text-lg font-semibold text-pen">{heading}</h2>
       <DndContext accessibility={{ announcements }} sensors={sensors} collisionDetection={closestCenter} onDragEnd={move}>
         <SortableContext items={tasks} strategy={verticalListSortingStrategy}>

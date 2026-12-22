@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import { chromium, type Locator } from "playwright";
-import type { Session, Task } from "../shared/types.ts";
+import type { Session, SubtaskPatch, Task, TaskPatch } from "../shared/types.ts";
 
 const APP = "http://localhost:5173";
 const API = "http://localhost:3000/api";
@@ -68,6 +68,16 @@ async function onServer(what: string, holds: (tasks: Task[]) => boolean): Promis
     tasks = await serverTasks();
   }
   return tasks;
+}
+
+/** A change made on another device, which this page has not seen yet. */
+async function changeElsewhere(path: string, patch: TaskPatch | SubtaskPatch) {
+  const response = await fetch(API + path, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  assert.ok(response.ok, `the other device got ${response.status}`);
 }
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -245,12 +255,7 @@ await check("subtasks: add, tick and delete", async () => {
   await saved("two subtasks", [["Exercise 1", false], ["Exercise 2", false]]);
   // The page has not seen this tick when it sends its own.
   const study = (await serverTasks()).find((task) => task.title === "Study maths")!;
-  const otherDevice = await fetch(`${API}/tasks/${study.id}/subtasks/${study.subtasks[1]!.id}`, {
-    method: "PATCH",
-    headers: { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ done: true }),
-  });
-  assert.equal(otherDevice.status, 204);
+  await changeElsewhere(`/tasks/${study.id}/subtasks/${study.subtasks[1]!.id}`, { done: true });
   await checkbox("Subtask Exercise 1").click();
   await saved("one tick from each device", [["Exercise 1", true], ["Exercise 2", true]]);
   await button("Delete subtask Exercise 2").click();
@@ -285,6 +290,41 @@ await check("the calendar and the matrix show a task in its place", async () => 
   await button("List").click();
   await button("Delete Study maths").click();
   await onServer("the delete", (all) => !all.some((task) => task.title === "Study maths"));
+});
+
+await check("saving an edit sends only what changed, so a change from another device stays", async () => {
+  const all = await serverTasks();
+  const pathOf = (title: string) => `/tasks/${all.find((task) => task.title === title)!.id}`;
+  const firstPatch = page.waitForRequest((request) => request.method() === "PATCH");
+  await button("Edit Call the bank").click();
+  await button("Save").click();
+  // Nothing was changed, so the first request must come from the second visit to the form.
+  await button("Edit Call the bank").click();
+  await changeElsewhere(pathOf("Call the bank"), { priority: "high" });
+  await changeElsewhere(pathOf("Buy milk"), { notes: "Two bottles" });
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  // The list has refreshed behind the form, which still says None.
+  await visible(item("Buy milk").getByText("Two bottles"));
+  await page.getByLabel("Edit notes", { exact: true }).fill("Ask about the card");
+  await button("Save").click();
+  assert.deepEqual((await firstPatch).postDataJSON(), { notes: "Ask about the card" });
+  await onServer("both changes", (tasks) =>
+    tasks.some((task) => task.title === "Call the bank" && task.priority === "high" && task.notes === "Ask about the card"),
+  );
+});
+
+await check("an open edit form keeps its text when the sections change", async () => {
+  const field = page.getByLabel("Edit task", { exact: true });
+  await visible(page.getByRole("heading", { name: "Other tasks" }));
+  await button("Edit Call the bank").click();
+  await field.fill("Call the bank again");
+  // The only task due today: without it, "Other tasks" is called "Tasks".
+  await checkbox("Write the report").click();
+  await visible(page.getByRole("heading", { name: "Tasks", exact: true }));
+  assert.equal(await field.inputValue(), "Call the bank again");
+  await button("Cancel").click();
+  await checkbox("Write the report").click();
+  await visible(page.getByRole("heading", { name: "Other tasks" }));
 });
 
 await check("the focus timer starts, pauses and resets", async () => {
@@ -411,7 +451,7 @@ await check("import a CSV", async () => {
 
 await check("import a JSON file with subtasks, and refuse a bad one", async () => {
   const importPack = (subtasks: unknown) => {
-    const pack = { title: "Pack", notes: "", category: "Personal", priority: "low", tags: ["#travel", "travel"], deadline: null, recurrence: "none", status: "pending", subtasks };
+    const pack = { title: "Pack", notes: " Warm things ", category: "Personal", priority: "low", tags: ["#travel", "travel"], deadline: null, recurrence: "none", status: "pending", subtasks };
     const buffer = Buffer.from(JSON.stringify([pack]));
     return page.getByLabel("Import tasks").setInputFiles({ name: "tasks.json", mimeType: "application/json", buffer });
   };
@@ -421,6 +461,7 @@ await check("import a JSON file with subtasks, and refuse a bad one", async () =
   await visible(checkbox("Subtask Socks"));
   assert.equal(await checkbox("Subtask Socks").isChecked(), true);
   assert.equal(await item("Pack").getByText("#travel").count(), 1);
+  await onServer("the notes without spaces around them", (all) => all.some((task) => task.notes === "Warm things"));
   await button("Delete Pack").click();
   await onServer("the delete", (all) => !all.some((task) => task.title === "Pack"));
 });

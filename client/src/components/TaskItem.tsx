@@ -1,7 +1,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useState } from "react";
-import type { Category, Priority, Task, TaskFields as Fields } from "../../../shared/types.ts";
+import type { Category, Priority, Task, TaskFields as Fields, TaskPatch } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { formatDeadline, today } from "../lib/dates.ts";
 import { Subtasks } from "./Subtasks.tsx";
@@ -39,6 +39,14 @@ function icon(path: string, size: string) {
   );
 }
 
+/** Leaves out what the person did not touch, so saving cannot undo what someone else changed meanwhile. */
+function changedFields(before: Fields, after: Fields): TaskPatch {
+  const changed = Object.entries(after).filter(
+    ([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name as keyof Fields]),
+  );
+  return Object.fromEntries(changed);
+}
+
 interface TaskItemProps {
   task: Task;
   store: TaskStore;
@@ -47,15 +55,17 @@ interface TaskItemProps {
 }
 
 export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
-  const [editing, setEditing] = useState(false);
-  const sortable = useSortable({ id: task.id, disabled: !canReorder || editing });
+  /** The task as it was when its edit form opened; null while the form is closed. */
+  const [opened, setOpened] = useState<Task | null>(null);
+  const sortable = useSortable({ id: task.id, disabled: !canReorder || opened !== null });
   const completed = task.status === "completed";
   const overdue = !completed && task.deadline !== null && task.deadline < today();
   const button = "grid size-10 place-items-center rounded text-ink-soft";
 
-  function save(fields: Fields) {
-    store.update(task.id, fields);
-    setEditing(false);
+  function save(before: Task, after: Fields) {
+    const patch = changedFields(before, after);
+    if (Object.keys(patch).length > 0) store.update(task.id, patch);
+    setOpened(null);
   }
 
   return (
@@ -84,23 +94,15 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
           )
         )}
       </div>
-      {editing ? (
+      {opened ? (
         <div className="min-w-0 flex-1 px-3 py-2">
           <TaskFields
-            initial={{
-              title: task.title,
-              notes: task.notes,
-              category: task.category,
-              priority: task.priority,
-              tags: task.tags,
-              deadline: task.deadline,
-              recurrence: task.recurrence,
-            }}
+            initial={opened}
             labels={LABELS}
             submitLabel="Save"
             autoFocus
-            onSubmit={save}
-            onCancel={() => setEditing(false)}
+            onSubmit={(fields) => save(opened, fields)}
+            onCancel={() => setOpened(null)}
           />
         </div>
       ) : (
@@ -127,7 +129,7 @@ export function TaskItem({ task, store, canEdit, canReorder }: TaskItemProps) {
           </div>
           {canEdit && (
             <div className="flex sm:col-start-2 sm:row-span-2 sm:row-start-1">
-              <button type="button" aria-label={`Edit ${task.title}`} onClick={() => setEditing(true)} className={`${button} hover:text-pen`}>
+              <button type="button" aria-label={`Edit ${task.title}`} onClick={() => setOpened(task)} className={`${button} hover:text-pen`}>
                 {icon(PENCIL, "size-4.5")}
               </button>
               <button type="button" aria-label={`Delete ${task.title}`} onClick={() => store.remove(task.id)} className={`${button} hover:text-teacher`}>

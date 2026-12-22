@@ -138,7 +138,7 @@ function readNotes(value: unknown, row: number): string {
   if (typeof value !== "string" || value.length > NOTES_MAX_LENGTH) {
     throw rowError(row, `the notes must be text of at most ${NOTES_MAX_LENGTH} characters`);
   }
-  return value;
+  return value.trim();
 }
 
 function readTags(value: unknown, row: number): string[] {

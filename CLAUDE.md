@@ -48,7 +48,7 @@ Everything but `/api/auth/*` needs `Authorization: Bearer <jwt>`. Errors are alw
 
 Components call `useTasks`, which writes to IndexedDB and appends to the outbox, then `sync()` sends the outbox in order and reloads the list from the server. This is the only path, online or offline. A network failure leaves the outbox alone for the next try. A 4xx drops that entry and shows its error, so one bad change cannot block the rest.
 
-A new task carries its subtasks. After that, each one is added, ticked and deleted by its own change. Never send the whole list: it would undo what someone else just ticked.
+Send only what changed, or two people on the same task undo each other. The edit form sends the fields that differ from when it opened. Each subtask is added, ticked and deleted by its own change; only a new task carries the whole list.
 
 ## Conventions
 
