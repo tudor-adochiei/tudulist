@@ -11,6 +11,8 @@ const SYNC_INTERVAL_MS = 30_000;
 export interface TaskStore {
   /** By position. */
   tasks: Task[];
+  /** Nothing to show yet, and the server has not sent the tasks. */
+  loading: boolean;
   /** Changes that are not on the server yet. */
   waiting: number;
   online: boolean;
@@ -19,6 +21,8 @@ export interface TaskStore {
   add(drafts: TaskDraft[]): Promise<void>;
   update(id: string, patch: TaskPatch): Promise<void>;
   remove(id: string): Promise<void>;
+  /** Puts a deleted task back as it was. */
+  restore(task: Task): Promise<void>;
   /** Completing a recurring task also adds the next one. */
   setStatus(task: Task, status: Status): Promise<void>;
   addSubtask(id: string, title: string): Promise<void>;
@@ -53,6 +57,7 @@ async function buildCreates(userId: string, ownerId: string, drafts: TaskDraft[]
 export function useTasks(session: Session, ownerId: string, onSignedOut: () => void): TaskStore {
   const userId = session.user.id;
   const [lists, setLists] = useState<Record<string, Task[]>>({});
+  const [syncedOwnerId, setSyncedOwnerId] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(0);
   const [online, setOnline] = useState(navigator.onLine);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +81,7 @@ export function useTasks(session: Session, ownerId: string, onSignedOut: () => v
   const syncAndShow = useCallback(async () => {
     const { outcome, refusals } = await sync(userId, ownerId);
     await showLocal();
+    if (outcome === "synced") setSyncedOwnerId(ownerId);
     setOnline(outcome !== "offline");
     if (refusals.length > 0) setError(refusals.join(" "));
     if (outcome === "signedOut") signOut.current?.();
@@ -108,8 +114,10 @@ export function useTasks(session: Session, ownerId: string, onSignedOut: () => v
     void syncAndShow();
   }
 
+  const tasks = lists[ownerId] ?? [];
   return {
-    tasks: lists[ownerId] ?? [],
+    tasks,
+    loading: tasks.length === 0 && syncedOwnerId !== ownerId,
     waiting,
     online,
     error,
@@ -117,6 +125,7 @@ export function useTasks(session: Session, ownerId: string, onSignedOut: () => v
     add: async (drafts) => change(await buildCreates(userId, ownerId, drafts)),
     update: (id, patch) => change([{ type: "update", id, patch }]),
     remove: (id) => change([{ type: "delete", id }]),
+    restore: (task) => change([{ type: "create", task }]),
     setStatus: async (task, status) => {
       const repeats = status === "completed" && task.recurrence !== "none";
       const next = repeats ? await buildCreates(userId, ownerId, [draftNextOccurrence(task)]) : [];

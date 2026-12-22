@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
-import { chromium, type Locator } from "playwright";
+import { chromium, type BrowserContextOptions, type Locator, type Page } from "playwright";
 import type { Session, SubtaskPatch, Task, TaskPatch } from "../shared/types.ts";
 
 const APP = "http://localhost:5173";
@@ -13,28 +13,43 @@ const SHOTS = process.env.SHOTS_DIR ?? `${tmpdir()}/tudulist-shots`;
 const EMAIL = `e2e-${Date.now()}@example.com`;
 const PASSWORD = "parola-buna-1";
 
-/** "YYYY-MM-DD" in the local time zone, `days` from today. */
+/** "YYYY-MM-DD" in the local time zone. */
+function toDay(date: Date): string {
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+}
+
+/** `days` from today. */
 function day(days: number): string {
   const date = new Date();
   date.setDate(date.getDate() + days);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  return toDay(date);
+}
+
+/** The first day of the month that is `months` from this one. */
+function firstOfMonth(months: number): string {
+  const date = new Date();
+  return toDay(new Date(date.getFullYear(), date.getMonth() + months, 1));
 }
 
 mkdirSync(SHOTS, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
-const page = await context.newPage();
-page.setDefaultTimeout(8000);
-
 const problems: string[] = [];
 let offline = false;
-page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-page.on("console", (message) => {
-  if (message.type() !== "error") return;
-  if (offline && /net::ERR_|Failed to load resource/.test(message.text())) return;
-  problems.push(`console: ${message.text()} (${message.location().url})`);
-});
+const page = watched(await context.newPage());
+
+/** Its errors fail the last check. */
+function watched(target: Page): Page {
+  target.setDefaultTimeout(8000);
+  target.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+  target.on("console", (message) => {
+    if (message.type() !== "error") return;
+    if (offline && /net::ERR_|Failed to load resource/.test(message.text())) return;
+    problems.push(`console: ${message.text()} (${message.location().url})`);
+  });
+  return target;
+}
 
 async function check(name: string, run: () => Promise<void>) {
   try {
@@ -51,6 +66,13 @@ async function check(name: string, run: () => Promise<void>) {
 }
 
 let session: Session;
+
+/** A new browser that knows nothing but the log-in. It has not opened the app yet. */
+async function newBrowser(options: BrowserContextOptions): Promise<Page> {
+  const other = await browser.newContext(options);
+  await other.addInitScript((saved) => localStorage.setItem("tudulist-session", saved), JSON.stringify(session));
+  return watched(await other.newPage());
+}
 
 async function serverTasks(): Promise<Task[]> {
   const response = await fetch(`${API}/tasks?ownerId=${session.user.id}`, { headers: { Authorization: `Bearer ${session.token}` } });
@@ -90,18 +112,27 @@ async function changeElsewhere(path: string, patch: TaskPatch | SubtaskPatch) {
 const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
+/** List, Calendar, Matrix or Focus. */
+const open = (screen: string) => page.getByRole("link", { name: screen, exact: true }).click();
 const checkbox = (title: string) => page.getByRole("checkbox", { name: title, exact: true });
 const item = (title: string) => page.getByRole("listitem").filter({ has: checkbox(title) });
 const visible = (target: Locator) => target.waitFor({ state: "visible" });
 const gone = (target: Locator) => target.waitFor({ state: "detached" });
 
+async function openAddForm() {
+  if (await button("Add a task").isVisible()) await button("Add a task").click();
+}
+
 async function addTask(title: string, options: { category?: string; deadline?: string; repeats?: string } = {}) {
+  await openAddForm();
   await page.getByLabel("Task", { exact: true }).fill(title);
   if (options.category) await page.getByLabel("Category", { exact: true }).selectOption({ label: options.category });
   await page.getByLabel("Deadline", { exact: true }).fill(options.deadline ?? "");
   if (options.repeats) await page.getByLabel("Repeats", { exact: true }).selectOption({ label: options.repeats });
   await button("Add task").click();
   await visible(checkbox(title).first());
+  // The form stays open for the next task. An edit form has a Cancel button too, so only one may be open.
+  await button("Cancel").click();
 }
 
 /** The titles on the page, from top to bottom. */
@@ -133,7 +164,7 @@ await check("log-in page, then create an account", async () => {
   await page.goto(APP);
   await visible(button("Log in"));
   await page.screenshot({ path: `${SHOTS}/1-login.png` });
-  await button("New here?").click();
+  await button("Create an account").click();
   await page.getByLabel("Email", { exact: true }).fill(EMAIL);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await button("Create account").click();
@@ -149,7 +180,10 @@ await check("log-in page, then create an account", async () => {
 
 await check("an empty title is refused in the form", async () => {
   const field = page.getByLabel("Task", { exact: true });
+  await visible(page.getByText("Nothing to do yet"));
+  await openAddForm();
   await button("Add task").click();
+  await visible(page.getByText("Write what you have to do."));
   await field.fill("   ");
   await button("Add task").click();
   assert.equal(await page.getByRole("listitem").getByRole("checkbox").count(), 0);
@@ -234,6 +268,7 @@ await check("edit a task", async () => {
 });
 
 await check("a new task keeps its priority, tags and notes", async () => {
+  await openAddForm();
   await page.getByLabel("Priority", { exact: true }).selectOption({ label: "High" });
   await page.getByLabel("Tags", { exact: true }).fill("#school #exam, school");
   await page.getByLabel("Notes", { exact: true }).fill(" Chapter 3\nChapter 4 ");
@@ -289,16 +324,76 @@ await check("sort by priority", async () => {
   await page.getByLabel("Sort by").selectOption({ label: "My order" });
 });
 
+await check("a deleted task can be put back exactly as it was", async () => {
+  const before = (await serverTasks()).find((task) => task.title === "Study maths")!;
+  assert.deepEqual([before.tags, before.subtasks.length], [["school", "exam"], 1]);
+  await button("Delete Study maths").click();
+  await gone(checkbox("Study maths"));
+  await onServer("the delete", (all) => !all.some(({ id }) => id === before.id));
+  await button("Undo").click();
+  await visible(checkbox("Study maths"));
+  await visible(checkbox("Subtask Exercise 1"));
+  await gone(button("Undo"));
+  await onServer("the same task", (all) => all.some((task) => isDeepStrictEqual(task, before)));
+});
+
 await check("the calendar and the matrix show a task in its place", async () => {
-  await button("Calendar").click();
+  await open("Calendar");
   const today = page.getByRole("cell").filter({ has: page.locator("[aria-current=date]") });
   await visible(today.getByText("Study maths"));
-  await button("Matrix").click();
+  await open("Matrix");
   const urgent = page.getByRole("region", { name: "Matrix" }).locator("section").filter({ hasText: "Urgent and important" });
   await visible(urgent.getByText("Study maths"));
-  await button("List").click();
+  await open("List");
   await button("Delete Study maths").click();
   await onServer("the delete", (all) => !all.some((task) => task.title === "Study maths"));
+});
+
+await check("the calendar shows the tasks of a chosen day, and moves between months", async () => {
+  // Written by the browser, because Node may punctuate a date differently.
+  const written = (date: string, format: Intl.DateTimeFormatOptions) =>
+    page.evaluate(([value, how]) => new Intl.DateTimeFormat("en-GB", how).format(new Date(`${value}T00:00:00`)), [date, format] as const);
+  const fullDay = (date: string) => written(date, { weekday: "long", day: "numeric", month: "long" });
+  const showsMonth = async (first: string) =>
+    visible(page.getByRole("heading", { level: 1, name: await written(first, { month: "long", year: "numeric" }), exact: true }));
+  const panel = async (date: string) => page.getByRole("heading", { level: 2, name: await fullDay(date), exact: true }).locator("xpath=..");
+
+  await open("Calendar");
+  await showsMonth(firstOfMonth(0));
+  await visible((await panel(day(0))).getByText("Write the report"));
+
+  if (!day(6).startsWith(day(0).slice(0, 7))) await button("Next month").click();
+  await button(`${await fullDay(day(6))}, 1 task`).click();
+  await visible((await panel(day(6))).getByText("Plan the trip to Brașov"));
+  assert.equal(await (await panel(day(6))).getByText("Write the report").count(), 0);
+
+  await button("Today").click();
+  await button("Next month").click();
+  await showsMonth(firstOfMonth(1));
+  await visible(await panel(firstOfMonth(1)));
+  await button("Previous month").click();
+  await button("Previous month").click();
+  await showsMonth(firstOfMonth(-1));
+  await button("Today").click();
+  await showsMonth(firstOfMonth(0));
+  await visible((await panel(day(0))).getByText("Write the report"));
+  await open("List");
+});
+
+await check("Back returns to the list, and a reload stays on the same screen", async () => {
+  const region = (name: string) => page.getByRole("region", { name, exact: true });
+  await open("Calendar");
+  await visible(region("Calendar"));
+  await gone(checkbox("Call the bank"));
+  await page.goBack();
+  await visible(checkbox("Call the bank"));
+  await gone(region("Calendar"));
+  await open("Matrix");
+  await visible(region("Matrix"));
+  await page.reload();
+  await visible(region("Matrix").getByText("Write the report"));
+  await gone(checkbox("Call the bank"));
+  await open("List");
 });
 
 await check("saving an edit sends only what changed, so a change from another device stays", async () => {
@@ -374,8 +469,21 @@ await check("a task keeps its place and its typed text until its edit form close
   await visible(item("Call the bank").getByText("Overdue"));
 });
 
+await check("text typed in an edit form survives a visit to the calendar", async () => {
+  const notes = page.getByLabel("Edit notes", { exact: true });
+  await button("Edit Call the bank").click();
+  await notes.fill("Not saved yet");
+  await open("Calendar");
+  await visible(page.getByRole("table"));
+  assert.equal(await notes.isVisible(), false);
+  await open("List");
+  assert.equal(await notes.inputValue(), "Not saved yet");
+  await button("Cancel").click();
+});
+
 await check("the focus timer starts, pauses and resets", async () => {
   const clock = page.getByRole("timer");
+  await open("Focus");
   await button("Start").click();
   await visible(clock.filter({ hasText: /^24:5\d$/ }));
   await button("Pause").click();
@@ -384,6 +492,30 @@ await check("the focus timer starts, pauses and resets", async () => {
   assert.equal(await clock.textContent(), paused);
   await button("Reset").click();
   assert.equal(await clock.textContent(), "25:00");
+});
+
+await check("the timer keeps running on the other screens", async () => {
+  const pill = page.getByRole("region", { name: "Focus timer" }).getByText(/^\d\d:\d\d$/);
+  const secondsLeft = async (clock: Locator) => {
+    const [minutes, seconds] = (await clock.innerText()).split(":").map(Number);
+    return minutes! * 60 + seconds!;
+  };
+  await open("List");
+  await gone(pill);
+  await open("Focus");
+  await button("Start").click();
+  await open("List");
+  await visible(checkbox("Call the bank"));
+  const first = await secondsLeft(pill);
+  await page.waitForTimeout(1200);
+  const second = await secondsLeft(pill);
+  assert.ok(second < first, `the timer stood still at ${second} seconds`);
+  await pill.click();
+  const onFocusScreen = await secondsLeft(page.getByRole("timer"));
+  assert.ok(second - onFocusScreen >= 0 && second - onFocusScreen <= 2, `${second} seconds in the list, ${onFocusScreen} on the Focus screen`);
+  await button("Reset").click();
+  await open("List");
+  await gone(pill);
 });
 
 await check("delete a task", async () => {
@@ -450,12 +582,78 @@ await check("screenshots of the full list", async () => {
   await page.screenshot({ path: `${SHOTS}/2-desktop.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await visible(checkbox("Written offline"));
+  // The menu, always open on a wide page, fades out.
+  await button("Log out").waitFor({ state: "hidden" });
   await page.screenshot({ path: `${SHOTS}/3-phone.png`, fullPage: true });
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.equal(overflow, 0, `the phone page scrolls sideways by ${overflow}px`);
   const search = await page.getByLabel("Search tasks").boundingBox();
   assert.ok(search!.width > 100, `the search box is only ${search!.width}px wide on a phone`);
   await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+await check("on a phone the tasks start on the first screen, above the tab bar", async () => {
+  const phone = await newBrowser({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const phoneButton = (name: string) => phone.getByRole("button", { name, exact: true });
+  const first = phone.getByRole("listitem").getByRole("checkbox").first();
+  await phone.goto(APP);
+  await visible(first);
+  const [task, bar] = await Promise.all([first.boundingBox(), phone.getByRole("navigation", { name: "Views" }).boundingBox()]);
+  assert.ok(bar!.y > 700 && bar!.y + bar!.height <= 844, `the tab bar is at ${bar!.y}px`);
+  assert.ok(task!.y > 0 && task!.y + task!.height < bar!.y, `the first task is at ${task!.y}px, the tab bar at ${bar!.y}px`);
+
+  await phoneButton("Menu").tap();
+  await visible(phoneButton("Log out"));
+  await phone.touchscreen.tap(40, 500);
+  await phoneButton("Log out").waitFor({ state: "hidden" });
+
+  // No pointing on a touch screen, so what a mouse finds in the row is in the edit form.
+  const title = await first.getAttribute("aria-label");
+  assert.equal(await phoneButton(`Delete ${title}`).isVisible(), false);
+  await phoneButton(`Edit ${title}`).tap();
+  await visible(phoneButton("Delete task"));
+  await visible(phoneButton(`Add a subtask to ${title}`));
+  await phone.context().close();
+});
+
+await check("the page follows the computer's light or dark setting", async () => {
+  /** From 0 (black) to 255 (white). */
+  const brightness = (target: Locator, property: "color" | "backgroundColor") =>
+    target.evaluate((element, name) => {
+      const [red, green, blue] = getComputedStyle(element)[name].match(/[\d.]+/g)!.map(Number);
+      return (red! + green! + blue!) / 3;
+    }, property);
+  const colours = async (target: Page) => ({
+    sheet: await brightness(target.getByRole("main"), "backgroundColor"),
+    title: await brightness(target.getByRole("heading", { level: 1 }), "color"),
+  });
+  const light = await colours(page);
+  assert.ok(light.sheet > 200 && light.title < 60, `light: ${JSON.stringify(light)}`);
+  const night = await newBrowser({ colorScheme: "dark" });
+  await night.goto(APP);
+  await visible(night.getByRole("listitem").first());
+  const dark = await colours(night);
+  assert.ok(dark.sheet < 60 && dark.title > 200, `dark: ${JSON.stringify(dark)}`);
+  await night.context().close();
+});
+
+await check("while the server is slow, the list says it is loading, not that it is empty", async () => {
+  const slow = await newBrowser({});
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await slow.route("**/api/tasks?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await slow.goto(APP);
+  await visible(slow.getByText("Loading your tasks"));
+  await slow.waitForTimeout(300);
+  assert.equal(await slow.getByText("Loading your tasks").count(), 1);
+  assert.equal(await slow.getByText("Nothing to do yet").count(), 0);
+  answer();
+  await visible(slow.getByRole("checkbox", { name: "Written offline", exact: true }));
+  assert.equal(await slow.getByText("Loading your tasks").count(), 0);
+  await slow.context().close();
 });
 
 await check("the Tudor panel opens", async () => {

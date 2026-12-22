@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { Plus, X } from "lucide-react";
+import type { FormEvent } from "react";
 import { TITLE_MAX_LENGTH, type Task } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 
@@ -6,90 +7,99 @@ interface SubtasksProps {
   task: Task;
   store: TaskStore;
   canEdit: boolean;
+  /** The task's edit form is open, so everything that changes subtasks stays in sight. */
+  editing: boolean;
+  /** What is typed for the next one, or null while its field is closed. */
+  typed: string | null;
+  onTyped: (typed: string | null) => void;
+  onAdd: () => void;
 }
 
-export function Subtasks({ task, store, canEdit }: SubtasksProps) {
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState("");
-
-  function add() {
-    if (title.trim() === "") return;
-    store.addSubtask(task.id, title.trim());
-    setTitle("");
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    add();
-  }
-
-  function finish() {
-    add();
-    setAdding(false);
-  }
-
+export function Subtasks({ task, store, canEdit, editing, typed, onTyped, onAdd }: SubtasksProps) {
   return (
-    <div className="col-span-full pb-1">
+    <div className={editing ? "" : "empty:hidden [&:not(:empty)]:mt-1.5"}>
       {task.subtasks.length > 0 && (
         <ul>
           {task.subtasks.map((subtask) => (
-            <li key={subtask.id} className="flex items-center text-sm">
-              <label className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2">
+            <li key={subtask.id} className="flex items-start text-[0.9375rem]">
+              <label className={`flex min-h-10 min-w-0 flex-1 items-center gap-2.5 py-1 md:min-h-8 ${canEdit ? "cursor-pointer" : ""}`}>
                 <input
                   type="checkbox"
                   aria-label={`Subtask ${subtask.title}`}
                   checked={subtask.done}
                   disabled={!canEdit}
                   onChange={() => store.tickSubtask(task.id, subtask.id, !subtask.done)}
-                  className="size-4 shrink-0 accent-pen"
+                  className="tick-box size-4.5"
                 />
-                <span className={`min-w-0 break-words ${subtask.done ? "text-ink-soft line-through" : ""}`}>
-                  {subtask.title}
-                </span>
+                <span className={`min-w-0 break-words ${subtask.done ? "text-ink-soft line-through" : ""}`}>{subtask.title}</span>
               </label>
               {canEdit && (
                 <button
                   type="button"
                   aria-label={`Delete subtask ${subtask.title}`}
                   onClick={() => store.removeSubtask(task.id, subtask.id)}
-                  className="size-10 shrink-0 rounded text-ink-soft hover:text-teacher"
+                  className={`button-icon size-10 hover:text-danger md:size-8 ${editing ? "" : "row-action [@media(hover:none)]:hidden"}`}
                 >
-                  ×
+                  <X aria-hidden className="size-4" />
                 </button>
               )}
             </li>
           ))}
         </ul>
       )}
-      {canEdit && !adding && (
+      {typed !== null && <SubtaskForm task={task} typed={typed} onTyped={onTyped} onAdd={onAdd} />}
+      {editing && typed === null && (
         <button
           type="button"
           aria-label={`Add a subtask to ${task.title}`}
-          onClick={() => setAdding(true)}
-          className="min-h-10 text-xs font-medium text-ink-soft hover:text-pen"
+          onClick={() => onTyped("")}
+          className="button-quiet -ml-3.5"
         >
-          + Subtask
+          <Plus aria-hidden className="size-4" />
+          Add a subtask
         </button>
       )}
-      {canEdit && adding && (
-        <form onSubmit={submit} className="flex gap-2 pr-3 pb-1">
-          <input
-            autoFocus
-            aria-label={`New subtask for ${task.title}`}
-            value={title}
-            maxLength={TITLE_MAX_LENGTH}
-            autoComplete="off"
-            onChange={(event) => setTitle(event.target.value)}
-            className="h-10 min-w-0 flex-1 rounded border border-line bg-sheet px-2 text-base"
-          />
-          <button type="submit" className="h-10 rounded border border-pen px-3 text-sm text-pen hover:bg-pen-soft">
-            Add
-          </button>
-          <button type="button" onClick={finish} className="h-10 px-2 text-sm text-ink-soft hover:text-pen">
-            Done
-          </button>
-        </form>
-      )}
     </div>
+  );
+}
+
+interface SubtaskFormProps {
+  task: Task;
+  typed: string;
+  onTyped: (typed: string | null) => void;
+  onAdd: () => void;
+}
+
+function SubtaskForm({ task, typed, onTyped, onAdd }: SubtaskFormProps) {
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onAdd();
+    onTyped("");
+  }
+
+  function finish() {
+    onAdd();
+    onTyped(null);
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-1 flex flex-wrap gap-1.5">
+      <input
+        autoFocus
+        aria-label={`New subtask for ${task.title}`}
+        placeholder="Next step"
+        value={typed}
+        maxLength={TITLE_MAX_LENGTH}
+        autoComplete="off"
+        onChange={(event) => onTyped(event.target.value)}
+        className="field h-11 min-w-40 flex-1 md:h-10 md:text-[0.9375rem]"
+      />
+      <button type="submit" className="button-quiet text-accent hover:text-accent">
+        Add
+      </button>
+      <button type="button" onClick={finish} className="button-quiet">
+        Done
+      </button>
+    </form>
   );
 }

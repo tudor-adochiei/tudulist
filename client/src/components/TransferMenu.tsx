@@ -1,3 +1,4 @@
+import { CircleAlert, CircleCheck, Download, Upload } from "lucide-react";
 import { useState, type ChangeEvent } from "react";
 import type { Task, TaskDraft } from "../../../shared/types.ts";
 import { parseTasksFile, toCsv, toJson } from "../lib/transfer.ts";
@@ -13,9 +14,6 @@ interface Result {
   message: string;
 }
 
-const ITEM =
-  "inline-flex min-h-10 cursor-pointer items-center rounded-md px-3 text-sm font-medium text-pen hover:bg-pen-soft";
-
 export function TransferMenu({ tasks, canEdit, onImport }: TransferMenuProps) {
   const [result, setResult] = useState<Result | null>(null);
 
@@ -23,6 +21,7 @@ export function TransferMenu({ tasks, canEdit, onImport }: TransferMenuProps) {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
+    setResult(null);
     try {
       const drafts = parseTasksFile(file.name, await file.text());
       await onImport(drafts);
@@ -36,39 +35,44 @@ export function TransferMenu({ tasks, canEdit, onImport }: TransferMenuProps) {
 
   return (
     <div role="group" aria-label="Import and export">
-      <div className="inline-flex flex-wrap rounded-lg border border-line bg-sheet p-0.5">
-        <button
-          type="button"
-          className={ITEM}
-          onClick={() => download("tudulist.csv", "text/csv;charset=utf-8", toCsv(tasks))}
-        >
-          Export CSV
-        </button>
-        <button
-          type="button"
-          className={ITEM}
-          onClick={() => download("tudulist.json", "application/json", toJson(tasks))}
-        >
-          Export JSON
-        </button>
-        {canEdit && (
-          <label
-            className={`${ITEM} relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-pen`}
-          >
-            Import tasks
-            <input type="file" accept=".csv,.json" className="sr-only" onChange={importFile} />
-          </label>
-        )}
-      </div>
-      {result && (
-        <p
-          role={result.failed ? "alert" : "status"}
-          className={`mt-2 text-sm ${result.failed ? "font-medium text-ink" : "text-ink-soft"}`}
-        >
-          {result.message}
-        </p>
+      {canEdit && (
+        <label className="menu-item relative cursor-pointer outline-offset-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-white">
+          <Upload aria-hidden className="size-4.5" />
+          Import tasks
+          <input type="file" accept=".csv,.json" className="sr-only" onChange={importFile} />
+        </label>
       )}
+      {result && <ImportResult {...result} />}
+      <button
+        type="button"
+        className="menu-item"
+        onClick={() => download("tudulist.csv", "text/csv;charset=utf-8", toCsv(tasks))}
+      >
+        <Download aria-hidden className="size-4.5" />
+        Export CSV
+      </button>
+      <button
+        type="button"
+        className="menu-item"
+        onClick={() => download("tudulist.json", "application/json", toJson(tasks))}
+      >
+        <Download aria-hidden className="size-4.5" />
+        Export JSON
+      </button>
     </div>
+  );
+}
+
+function ImportResult({ failed, message }: Result) {
+  const Icon = failed ? CircleAlert : CircleCheck;
+  return (
+    <p
+      role={failed ? "alert" : "status"}
+      className={`my-1 flex animate-enter gap-3 rounded-xl px-3 py-2 text-sm font-medium ${failed ? "bg-danger-soft text-danger" : "text-white"}`}
+    >
+      <Icon aria-hidden className="mt-px size-4.5" />
+      <span className="min-w-0 wrap-anywhere">{message}</span>
+    </p>
   );
 }
 

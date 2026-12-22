@@ -16,6 +16,7 @@ import { PRIORITIES, type Task } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { today } from "../lib/dates.ts";
 import { positionBetween } from "../lib/position.ts";
+import { TudorFace } from "./Logo.tsx";
 import { TaskItem } from "./TaskItem.tsx";
 import type { Filter, Sort } from "./Toolbar.tsx";
 
@@ -34,7 +35,7 @@ function matches(task: Task, search: string): boolean {
 }
 
 const NO_MATCHES: Record<Filter, string> = {
-  all: "This page is still blank.",
+  all: "No tasks here.",
   pending: "Nothing left to do here. Well done.",
   completed: "Nothing completed yet. Tick a task when it is done.",
 };
@@ -51,9 +52,10 @@ interface TaskListProps {
   filter: Filter;
   sort: Sort;
   search: string;
+  onDelete: (task: Task) => void;
 }
 
-export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps) {
+export function TaskList({ store, canEdit, filter, sort, search, onDelete }: TaskListProps) {
   const sensors = useSensors(
     useSensor(MouseSensor),
     useSensor(TouchSensor),
@@ -64,6 +66,7 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
   const [openForms, setOpenForms] = useState<OpenForm[]>([]);
   const formOf = (task: Task) => openForms.find((form) => form.task.id === task.id);
   const placedAs = (task: Task) => formOf(task)?.task ?? task;
+  const closeForm = (task: Task) => setOpenForms(openForms.filter((form) => form.task.id !== task.id));
 
   const visible = store.tasks
     .filter((task) => formOf(task) || ((filter === "all" || task.status === filter) && matches(task, search)))
@@ -96,18 +99,20 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
     onDragCancel: ({ active }) => `${titleOf(active.id)} went back to its place.`,
   };
 
-  if (store.tasks.length === 0) {
-    return (
-      <p className="py-8 pr-4 pl-15 text-ink-soft">
-        {canEdit ? "This page is still blank. Write your first task above." : "Nothing on this list yet."}
-      </p>
-    );
+  if (store.loading) {
+    return store.online ? <Loading /> : <Empty text="Your tasks could not be loaded. They show up here when the server answers." />;
   }
-  if (visible.length === 0) return <p className="py-8 pr-4 pl-15 text-ink-soft">{search.trim() ? "No task matches this search." : NO_MATCHES[filter]}</p>;
+  if (store.tasks.length === 0) {
+    return <Empty text={canEdit ? "Nothing to do yet. Add your first task above." : "Nothing on this list yet."} />;
+  }
+  if (visible.length === 0) return <Empty text={search.trim() ? "No task matches this search." : NO_MATCHES[filter]} />;
 
   return sections.map(({ key, heading, tasks }) => (
-    <section key={key}>
-      <h2 className="border-b border-line pt-4 pb-1 pl-15 font-hand text-lg font-semibold text-pen">{heading}</h2>
+    <section key={key} className={`mt-4 px-3 pt-3 ${key === "today" ? "rounded-2xl bg-accent-soft pb-1" : ""}`}>
+      <div className="flex items-baseline gap-2 pb-1">
+        <h2 className="font-semibold">{heading}</h2>
+        <span className="text-sm text-ink-soft tabular-nums">{tasks.length}</span>
+      </div>
       <DndContext accessibility={{ announcements }} sensors={sensors} collisionDetection={closestCenter} onDragEnd={move}>
         <SortableContext items={tasks} strategy={verticalListSortingStrategy}>
           <ul>
@@ -120,7 +125,11 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
                 canReorder={canEdit && sort === "position"}
                 opened={formOf(task)?.task}
                 onOpen={() => setOpenForms([...openForms, { task, dueToday: isDueToday(task) }])}
-                onClose={() => setOpenForms(openForms.filter((form) => form.task.id !== task.id))}
+                onClose={() => closeForm(task)}
+                onDelete={() => {
+                  closeForm(task);
+                  onDelete(task);
+                }}
               />
             ))}
           </ul>
@@ -128,4 +137,30 @@ export function TaskList({ store, canEdit, filter, sort, search }: TaskListProps
       </DndContext>
     </section>
   ));
+}
+
+function Empty({ text }: { text: string }) {
+  return (
+    <div className="flex flex-col items-center gap-4 px-4 py-16 text-center text-ink-soft">
+      <TudorFace className="size-14 fill-accent-soft stroke-accent" />
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function Loading() {
+  return (
+    <div role="status" className="mt-6 space-y-6 px-3">
+      <span className="sr-only">Loading your tasks</span>
+      {["w-3/5", "w-2/5", "w-1/2"].map((width) => (
+        <div key={width} className="flex animate-pulse gap-4">
+          <div className="size-5.5 rounded-[0.4375rem] bg-fill" />
+          <div className="flex-1 space-y-2.5">
+            <div className={`h-4 rounded-full bg-fill ${width}`} />
+            <div className="h-3 w-24 rounded-full bg-fill" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }

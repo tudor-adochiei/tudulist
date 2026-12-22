@@ -1,8 +1,14 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { Category, Priority, Task, TaskFields as Fields, TaskPatch } from "../../../shared/types.ts";
+import { CalendarDays, GripVertical, ListPlus, Repeat, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import type { Task, TaskFields as Fields, TaskPatch } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
+import { CATEGORY_COLOURS } from "../lib/categories.ts";
 import { formatDeadline, today } from "../lib/dates.ts";
+import { PRIORITY_STYLES } from "../lib/priorities.ts";
+import { PriorityFlag } from "./PriorityFlag.tsx";
 import { Subtasks } from "./Subtasks.tsx";
 import { TaskFields } from "./TaskFields.tsx";
 
@@ -15,28 +21,6 @@ const LABELS = {
   tags: "Edit tags",
   notes: "Edit notes",
 };
-
-const CATEGORY_COLOURS: Record<Category, string> = {
-  Work: "bg-work-soft text-work",
-  Personal: "bg-personal-soft text-personal",
-  Shopping: "bg-shopping-soft text-shopping",
-};
-
-const PRIORITY_MARKS: Record<Priority, string> = { none: "", low: "Low", medium: "! Medium", high: "!! High" };
-
-const PENCIL = "M4 20h4L19 9l-4-4L4 16v4z";
-const BIN = "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13";
-const GRIP = "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01";
-const REPEAT = "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5";
-const TICK = "M5 13l4 4L19 7";
-
-function icon(path: string, size: string) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={path} />
-    </svg>
-  );
-}
 
 /** Leaves out what the person did not touch, so saving cannot undo what someone else changed meanwhile. */
 function changedFields(before: Fields, after: Fields): TaskPatch {
@@ -55,107 +39,174 @@ interface TaskItemProps {
   opened: Task | undefined;
   onOpen: () => void;
   onClose: () => void;
+  onDelete: () => void;
 }
 
-export function TaskItem({ task, store, canEdit, canReorder, opened, onOpen, onClose }: TaskItemProps) {
+export function TaskItem({ task, store, canEdit, canReorder, opened, onOpen, onClose, onDelete }: TaskItemProps) {
+  /** What is typed for the next subtask, or null while its field is closed. */
+  const [newSubtask, setNewSubtask] = useState<string | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
   const sortable = useSortable({ id: task.id, disabled: !canReorder || opened !== undefined });
   const completed = task.status === "completed";
-  const overdue = !completed && task.deadline !== null && task.deadline < today();
-  const button = "grid size-10 place-items-center rounded text-ink-soft";
+  const subtasks = (
+    <Subtasks
+      task={task}
+      store={store}
+      canEdit={canEdit}
+      editing={opened !== undefined}
+      typed={newSubtask}
+      onTyped={setNewSubtask}
+      onAdd={addSubtask}
+    />
+  );
+
+  function addSubtask() {
+    const title = newSubtask?.trim();
+    if (title) store.addSubtask(task.id, title);
+  }
+
+  function close() {
+    setNewSubtask(null);
+    flushSync(onClose);
+    editButton.current?.focus();
+  }
 
   function save(before: Task, after: Fields) {
     const patch = changedFields(before, after);
     if (Object.keys(patch).length > 0) store.update(task.id, patch);
-    onClose();
+    addSubtask();
+    close();
   }
 
+  const tickBox = (
+    <label className={`-ml-2 grid h-12 w-10 shrink-0 place-items-center ${canEdit ? "cursor-pointer" : ""}`}>
+      <input
+        type="checkbox"
+        aria-label={task.title}
+        checked={completed}
+        disabled={!canEdit}
+        onChange={() => store.setStatus(task, completed ? "pending" : "completed")}
+        className={`tick-box size-5.5 ${PRIORITY_STYLES[task.priority].box}`}
+      />
+    </label>
+  );
+
+  if (opened) {
+    return (
+      <li ref={sortable.setNodeRef} className="my-3 animate-enter rounded-2xl border border-accent bg-sheet p-4 shadow-raised">
+        <TaskFields
+          initial={opened}
+          labels={LABELS}
+          submitLabel="Save"
+          tickBox={tickBox}
+          onSubmit={(fields) => save(opened, fields)}
+          onCancel={close}
+        />
+        <div className="mt-4 border-t border-line pt-3">
+          {subtasks}
+          <button type="button" onClick={onDelete} className="button-quiet -ml-3.5 hover:bg-danger-soft hover:text-danger">
+            <Trash2 aria-hidden className="size-4" />
+            Delete task
+          </button>
+        </div>
+      </li>
+    );
+  }
   return (
     <li
       ref={sortable.setNodeRef}
       style={{ transform: CSS.Translate.toString(sortable.transform), transition: sortable.transition }}
-      className={`flex border-b border-line ${sortable.isDragging ? "relative z-10 bg-pen-soft" : ""}`}
+      className={`flex gap-1 border-b border-line last:border-b-0 ${sortable.isDragging ? "relative z-10 rounded-xl border-transparent bg-raised shadow-raised" : ""}`}
     >
-      <div className="w-12 shrink-0">
+      {tickBox}
+      <div className="min-w-0 flex-1 py-3">
         {canEdit ? (
-          <label className="grid h-11 cursor-pointer place-items-center">
-            <input
-              type="checkbox"
-              aria-label={task.title}
-              checked={completed}
-              onChange={() => store.setStatus(task, completed ? "pending" : "completed")}
-              className="size-5 accent-pen"
-            />
-          </label>
-        ) : (
-          completed && (
-            <span className="grid h-11 place-items-center text-pen">
-              {icon(TICK, "size-5")}
-              <span className="sr-only">Completed</span>
-            </span>
-          )
-        )}
-      </div>
-      {opened ? (
-        <div className="min-w-0 flex-1 px-3 py-2">
-          <TaskFields
-            initial={opened}
-            labels={LABELS}
-            submitLabel="Save"
-            autoFocus
-            onSubmit={(fields) => save(opened, fields)}
-            onCancel={onClose}
-          />
-        </div>
-      ) : (
-        <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 pl-3">
-          <p className={`col-span-2 pt-2.5 break-words sm:col-span-1 ${completed ? "text-ink-soft line-through" : ""}`}>
+          <button
+            ref={editButton}
+            type="button"
+            aria-label={`Edit ${task.title}`}
+            onClick={onOpen}
+            className={`block w-full rounded text-left break-words ${titleStyle(completed)}`}
+          >
             {task.title}
+          </button>
+        ) : (
+          <p className={`break-words ${titleStyle(completed)}`}>{task.title}</p>
+        )}
+        <Details task={task} />
+        {task.notes && (
+          <p className={`mt-1.5 text-[0.9375rem] break-words whitespace-pre-wrap text-ink-soft ${canEdit ? "line-clamp-3" : ""}`}>
+            {task.notes}
           </p>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-xs text-ink-soft">
-            <span className={`rounded px-1.5 py-0.5 font-medium ${CATEGORY_COLOURS[task.category]}`}>{task.category}</span>
-            {task.priority !== "none" && <span className="font-semibold text-ink">{PRIORITY_MARKS[task.priority]}</span>}
-            {overdue && <span className="font-semibold text-teacher">Overdue</span>}
-            {task.deadline && <span className={overdue ? "text-teacher" : ""}>{formatDeadline(task.deadline)}</span>}
-            {task.recurrence !== "none" && (
-              <span className="flex items-center gap-1">
-                {icon(REPEAT, "size-3.5")}
-                {task.recurrence === "daily" ? "Every day" : "Every week"}
-              </span>
-            )}
-            {task.tags.map((tag) => (
-              <span key={tag} className="text-pen">
-                #{tag}
-              </span>
-            ))}
-          </div>
-          {canEdit && (
-            <div className="flex sm:col-start-2 sm:row-span-2 sm:row-start-1">
-              <button type="button" aria-label={`Edit ${task.title}`} onClick={onOpen} className={`${button} hover:text-pen`}>
-                {icon(PENCIL, "size-4.5")}
-              </button>
-              <button type="button" aria-label={`Delete ${task.title}`} onClick={() => store.remove(task.id)} className={`${button} hover:text-teacher`}>
-                {icon(BIN, "size-4.5")}
-              </button>
-              {canReorder && (
-                <button
-                  type="button"
-                  {...sortable.attributes}
-                  {...sortable.listeners}
-                  ref={sortable.setActivatorNodeRef}
-                  aria-label={`Reorder ${task.title}`}
-                  className={`${button} cursor-grab touch-none hover:text-pen`}
-                >
-                  {icon(GRIP, "size-4.5")}
-                </button>
-              )}
-            </div>
+        )}
+        {subtasks}
+      </div>
+      {canEdit && (
+        <div className="-mr-2 flex shrink-0 self-start pt-0.5 md:pt-1.5">
+          <button
+            type="button"
+            aria-label={`Add a subtask to ${task.title}`}
+            title="Add a subtask"
+            onClick={() => setNewSubtask("")}
+            className="button-icon row-action [@media(hover:none)]:hidden"
+          >
+            <ListPlus aria-hidden className="size-4.5" />
+          </button>
+          <button
+            type="button"
+            aria-label={`Delete ${task.title}`}
+            title="Delete"
+            onClick={onDelete}
+            className="button-icon row-action hover:bg-danger-soft hover:text-danger [@media(hover:none)]:hidden"
+          >
+            <Trash2 aria-hidden className="size-4.5" />
+          </button>
+          {canReorder && (
+            <button
+              type="button"
+              {...sortable.attributes}
+              {...sortable.listeners}
+              ref={sortable.setActivatorNodeRef}
+              aria-label={`Reorder ${task.title}`}
+              title="Drag to reorder"
+              className="button-icon row-action cursor-grab touch-none"
+            >
+              <GripVertical aria-hidden className="size-4.5" />
+            </button>
           )}
-          {task.notes && (
-            <p className="col-span-full pr-3 pb-1 text-sm break-words whitespace-pre-wrap text-ink-soft">{task.notes}</p>
-          )}
-          <Subtasks task={task} store={store} canEdit={canEdit} />
         </div>
       )}
     </li>
+  );
+}
+
+function titleStyle(completed: boolean): string {
+  return `font-medium decoration-1 transition-colors ${completed ? "text-ink-soft line-through" : ""}`;
+}
+
+/** Everything a task says about itself in one line under its title. */
+function Details({ task }: { task: Task }) {
+  const overdue = task.status === "pending" && task.deadline !== null && task.deadline < today();
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.8125rem] leading-5 text-ink-soft">
+      <span className={`rounded-full px-2 font-medium ${CATEGORY_COLOURS[task.category]}`}>{task.category}</span>
+      <PriorityFlag priority={task.priority} />
+      {task.deadline && (
+        <span className={`flex items-center gap-1 ${overdue ? "font-medium text-danger" : ""}`}>
+          <CalendarDays aria-hidden className="size-3.5" />
+          {overdue && "Overdue, "}
+          {formatDeadline(task.deadline)}
+        </span>
+      )}
+      {task.recurrence !== "none" && (
+        <span className="flex items-center gap-1">
+          <Repeat aria-hidden className="size-3.5" />
+          {task.recurrence === "daily" ? "Every day" : "Every week"}
+        </span>
+      )}
+      {task.tags.map((tag) => (
+        <span key={tag}>#{tag}</span>
+      ))}
+    </div>
   );
 }

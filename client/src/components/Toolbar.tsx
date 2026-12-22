@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { ArrowUpDown, ChevronDown, Search } from "lucide-react";
 import type { Status } from "../../../shared/types.ts";
 
 export type Filter = "all" | Status;
@@ -17,6 +17,8 @@ const SORTS: [Sort, string][] = [
   ["priority", "Priority"],
 ];
 
+const ICON = "pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-ink-soft";
+
 interface ToolbarProps {
   filter: Filter;
   onFilter: (filter: Filter) => void;
@@ -27,40 +29,39 @@ interface ToolbarProps {
 }
 
 export function Toolbar({ filter, onFilter, sort, onSort, search, onSearch }: ToolbarProps) {
-  const sortId = useId();
-
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-      <div role="group" aria-label="Filter tasks" className="flex w-full sm:w-auto">
+    <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Filter tasks" className="flex w-full rounded-full bg-fill p-1 sm:w-auto">
         {FILTERS.map(([value, label]) => (
           <button
             key={value}
             type="button"
             aria-pressed={filter === value}
             onClick={() => onFilter(value)}
-            className="h-10 border-b-2 border-transparent px-3 text-sm text-ink-soft hover:text-pen aria-pressed:border-pen aria-pressed:font-semibold aria-pressed:text-pen"
+            className="h-9 flex-1 rounded-full px-3.5 text-sm font-medium text-ink-soft transition-colors hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs md:h-7"
           >
             {label}
           </button>
         ))}
       </div>
-      <input
-        type="search"
-        aria-label="Search tasks"
-        placeholder="Search"
-        value={search}
-        onChange={(event) => onSearch(event.target.value)}
-        className="h-10 w-32 min-w-0 flex-1 rounded border border-line bg-sheet px-2 text-base sm:text-sm"
-      />
-      <div className="flex items-center gap-2 text-sm">
-        <label htmlFor={sortId} className="sr-only text-ink-soft sm:not-sr-only">
-          Sort by
-        </label>
+      <div className="relative min-w-32 flex-1 sm:ml-auto sm:max-w-52">
+        <Search aria-hidden className={`${ICON} left-3`} />
+        <input
+          type="search"
+          aria-label="Search tasks"
+          placeholder="Search"
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
+          className="chip w-full text-ink"
+        />
+      </div>
+      <div className="relative">
+        <ArrowUpDown aria-hidden className={`${ICON} left-3`} />
         <select
-          id={sortId}
+          aria-label="Sort by"
           value={sort}
           onChange={(event) => onSort(event.target.value as Sort)}
-          className="h-10 rounded border border-line bg-sheet px-2"
+          className="chip field-sizing-content items-center pr-8"
         >
           {SORTS.map(([value, label]) => (
             <option key={value} value={value}>
@@ -68,6 +69,7 @@ export function Toolbar({ filter, onFilter, sort, onSort, search, onSearch }: To
             </option>
           ))}
         </select>
+        <ChevronDown aria-hidden className={`${ICON} right-2.5`} />
       </div>
     </div>
   );
