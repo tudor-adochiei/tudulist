@@ -45,8 +45,11 @@ export function localDb(userId: string): Promise<LocalDb> {
 }
 
 export async function readTasks(db: LocalDb, ownerId: string): Promise<Task[]> {
-  const tasks = await db.getAllFromIndex("tasks", "ownerId", ownerId);
-  return tasks.sort((a, b) => a.position - b.position);
+  return byPosition(await db.getAllFromIndex("tasks", "ownerId", ownerId));
+}
+
+function byPosition(tasks: Task[]): Task[] {
+  return tasks.toSorted((a, b) => a.position - b.position);
 }
 
 export function countOutbox(db: LocalDb): Promise<number> {
@@ -78,6 +81,13 @@ function editTask(task: Task, edit: TaskEdit): Task {
     case "deleteSubtask":
       return { ...task, subtasks: task.subtasks.filter(({ id }) => id !== edit.subtaskId) };
   }
+}
+
+/** The list as it will be once the change is saved. */
+export function withChange(tasks: Task[], change: Change): Task[] {
+  if (change.type === "create") return byPosition([...tasks, change.task]);
+  if (change.type === "delete") return tasks.filter(({ id }) => id !== change.id);
+  return byPosition(tasks.map((task) => (task.id === change.id ? editTask(task, change) : task)));
 }
 
 async function changeTask(transaction: WriteTransaction, change: Change): Promise<void> {

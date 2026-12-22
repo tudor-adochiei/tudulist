@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session, Status, Task, TaskDraft, TaskPatch } from "../../../shared/types.ts";
 import { today } from "../lib/dates.ts";
-import { type Change, countOutbox, localDb, readTasks, saveChanges } from "../lib/localDb.ts";
+import { type Change, countOutbox, localDb, readTasks, saveChanges, withChange } from "../lib/localDb.ts";
 import { positionBetween } from "../lib/position.ts";
 import { nextDeadline } from "../lib/recurrence.ts";
 import { sync } from "../lib/sync.ts";
@@ -23,7 +23,7 @@ export interface TaskStore {
   remove(id: string): Promise<void>;
   /** Puts a deleted task back as it was. */
   restore(task: Task): Promise<void>;
-  /** Completing a recurring task also adds the next one. */
+  /** Completing a recurring task also adds the next one, which takes over the repeat. */
   setStatus(task: Task, status: Status): Promise<void>;
   addSubtask(id: string, title: string): Promise<void>;
   tickSubtask(id: string, subtaskId: string, done: boolean): Promise<void>;
@@ -44,9 +44,9 @@ function draftNextOccurrence(task: Task): TaskDraft {
   };
 }
 
-async function buildCreates(userId: string, ownerId: string, drafts: TaskDraft[]): Promise<Change[]> {
-  const stored = await readTasks(await localDb(userId), ownerId);
-  const firstPosition = positionBetween(stored.at(-1), undefined);
+/** New tasks go to the end of the list. */
+function buildCreates(ownerId: string, tasks: Task[], drafts: TaskDraft[]): Change[] {
+  const firstPosition = positionBetween(tasks.at(-1), undefined);
   const createdAt = new Date().toISOString();
   return drafts.map((draft, index) => ({
     type: "create",
@@ -95,16 +95,20 @@ export function useTasks(session: Session, ownerId: string, onSignedOut: () => v
     void showLocal();
     syncNow();
     const timer = setInterval(syncIfVisible, SYNC_INTERVAL_MS);
+    window.addEventListener("focus", syncNow);
     window.addEventListener("online", syncNow);
     window.addEventListener("offline", syncNow);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("focus", syncNow);
       window.removeEventListener("online", syncNow);
       window.removeEventListener("offline", syncNow);
     };
   }, [showLocal, syncAndShow]);
 
+  /** Shows the change before it is saved: a dropped or ticked task must not jump back while the browser writes. */
   async function change(changes: Change[]): Promise<void> {
+    setLists((current) => ({ ...current, [ownerId]: changes.reduce(withChange, current[ownerId] ?? []) }));
     try {
       await saveChanges(await localDb(userId), changes);
     } catch (failure) {
@@ -122,14 +126,15 @@ export function useTasks(session: Session, ownerId: string, onSignedOut: () => v
     online,
     error,
     dismissError: () => setError(null),
-    add: async (drafts) => change(await buildCreates(userId, ownerId, drafts)),
+    add: (drafts) => change(buildCreates(ownerId, tasks, drafts)),
     update: (id, patch) => change([{ type: "update", id, patch }]),
     remove: (id) => change([{ type: "delete", id }]),
     restore: (task) => change([{ type: "create", task }]),
-    setStatus: async (task, status) => {
+    setStatus: (task, status) => {
       const repeats = status === "completed" && task.recurrence !== "none";
-      const next = repeats ? await buildCreates(userId, ownerId, [draftNextOccurrence(task)]) : [];
-      await change([{ type: "update", id: task.id, patch: { status } }, ...next]);
+      if (!repeats) return change([{ type: "update", id: task.id, patch: { status } }]);
+      const next = buildCreates(ownerId, tasks, [draftNextOccurrence(task)]);
+      return change([{ type: "update", id: task.id, patch: { status, recurrence: "none" } }, ...next]);
     },
     addSubtask: (id, title) =>
       change([{ type: "addSubtask", id, subtask: { id: crypto.randomUUID(), title, done: false } }]),

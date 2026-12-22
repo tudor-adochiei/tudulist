@@ -3,7 +3,8 @@ import { Activity, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Session, Share, Task } from "../../../shared/types.ts";
 import { useTasks } from "../hooks/useTasks.ts";
 import { addressOf, useView } from "../hooks/useView.ts";
-import { ApiRequestError, fetchShares } from "../lib/api.ts";
+import { fetchShares } from "../lib/api.ts";
+import { outcomeOf } from "../lib/sync.ts";
 import { CalendarView } from "./CalendarView.tsx";
 import { FocusTimer } from "./FocusTimer.tsx";
 import { ListView } from "./ListView.tsx";
@@ -23,7 +24,6 @@ interface WorkspaceProps {
 
 export function Workspace({ session, onSignedOut }: WorkspaceProps) {
   const [received, setReceived] = useState<Share[]>([]);
-  const [sharesError, setSharesError] = useState<string | null>(null);
   const [openOwnerId, setOpenOwnerId] = useState(session.user.id);
   const [sharing, setSharing] = useState(false);
   const [tudorOpen, setTudorOpen] = useState(false);
@@ -36,21 +36,25 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
   const canEdit = share?.permission !== "read";
   const ownerId = share?.owner.id ?? session.user.id;
   const store = useTasks(session, ownerId, onSignedOut);
-  const error = store.error ?? sharesError;
 
+  // Asked again when the person comes back to the window: a list can be shared while the app is open.
+  // useTasks asks for the tasks at the same moments and says when there is no answer.
   useEffect(() => {
     if (!store.online) return;
     let mounted = true;
-    fetchShares().then(
-      (shares) => mounted && setReceived(shares.received),
-      (problem: unknown) => {
-        if (!mounted) return;
-        if (problem instanceof ApiRequestError && problem.status === 401) onSignedOut();
-        else setSharesError("The lists shared with you could not be loaded.");
-      },
-    );
+    const loadShares = async () => {
+      try {
+        const shares = await fetchShares();
+        if (mounted) setReceived(shares.received);
+      } catch (failure) {
+        if (outcomeOf(failure) === "signedOut" && mounted) onSignedOut();
+      }
+    };
+    void loadShares();
+    window.addEventListener("focus", loadShares);
     return () => {
       mounted = false;
+      window.removeEventListener("focus", loadShares);
     };
   }, [store.online, onSignedOut]);
 
@@ -59,11 +63,6 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
     window.scrollTo(0, 0);
     main.current?.scrollTo(0, 0);
   }, [view, ownerId]);
-
-  function dismissError() {
-    store.dismissError();
-    setSharesError(null);
-  }
 
   function closeTudor() {
     setTudorOpen(false);
@@ -143,10 +142,10 @@ export function Workspace({ session, onSignedOut }: WorkspaceProps) {
             Offline. {store.waiting} {store.waiting === 1 ? "change" : "changes"} waiting to be sent.
           </p>
         )}
-        {error && (
+        {store.error && (
           <div role="alert" className="mx-auto mb-5 flex w-full max-w-3xl items-center justify-between gap-3 rounded-xl bg-danger-soft py-1 pr-1 pl-3.5 text-sm font-medium text-danger">
-            <span className="min-w-0 py-1.5 break-words">{error}</span>
-            <button type="button" onClick={dismissError} className="h-10 shrink-0 rounded-lg px-3 font-semibold hover:underline">
+            <span className="min-w-0 py-1.5 break-words">{store.error}</span>
+            <button type="button" onClick={store.dismissError} className="h-10 shrink-0 rounded-lg px-3 font-semibold hover:underline">
               Dismiss
             </button>
           </div>

@@ -29,7 +29,7 @@ function isRefusal(error: unknown): error is ApiRequestError {
 }
 
 /** fetch throws a TypeError without a connection; a proxy answers 5xx when the API is down. */
-function outcomeOf(error: unknown): SyncResult["outcome"] {
+export function outcomeOf(error: unknown): SyncResult["outcome"] {
   if (error instanceof TypeError) return "offline";
   if (error instanceof ApiRequestError) return error.status === 401 ? "signedOut" : "offline";
   throw error;

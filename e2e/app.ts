@@ -68,9 +68,9 @@ async function check(name: string, run: () => Promise<void>) {
 let session: Session;
 
 /** A new browser that knows nothing but the log-in. It has not opened the app yet. */
-async function newBrowser(options: BrowserContextOptions): Promise<Page> {
+async function newBrowser(options: BrowserContextOptions, person = session): Promise<Page> {
   const other = await browser.newContext(options);
-  await other.addInitScript((saved) => localStorage.setItem("tudulist-session", saved), JSON.stringify(session));
+  await other.addInitScript((saved) => localStorage.setItem("tudulist-session", saved), JSON.stringify(person));
   return watched(await other.newPage());
 }
 
@@ -110,6 +110,9 @@ async function changeElsewhere(path: string, patch: TaskPatch | SubtaskPatch) {
 
 /** The page also does this by itself every 30 seconds. */
 const refresh = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+/** The person comes back to the window from another one. */
+const comeBack = (target: Page) => target.evaluate(() => window.dispatchEvent(new Event("focus")));
 
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 /** List, Calendar, Matrix or Focus. */
@@ -233,7 +236,12 @@ await check("completing a task changes the counter and strikes it through", asyn
   await visible(page.getByText("4 pending"));
   await visible(page.getByText("0 completed"));
   assert.equal(await isStruckThrough("Buy milk"), false);
-  await checkbox("Buy milk").click();
+  // At once, not only when the browser has saved it.
+  const tickedAtOnce = await checkbox("Buy milk").evaluate((box: HTMLInputElement) => {
+    box.click();
+    return document.querySelector<HTMLInputElement>('input[aria-label="Buy milk"]')?.checked;
+  });
+  assert.equal(tickedAtOnce, true);
   await visible(page.getByText("3 pending"));
   await visible(page.getByText("1 completed"));
   assert.equal(await checkbox("Buy milk").isChecked(), true);
@@ -414,7 +422,7 @@ await check("the calendar shows the tasks of a chosen day, and moves between mon
   await visible((await panel(day(0))).getByText("Write the report"));
 
   if (!day(6).startsWith(day(0).slice(0, 7))) await button("Next month").click();
-  await button(`${await fullDay(day(6))}, 1 task`).click();
+  await page.getByRole("button", { name: `${await fullDay(day(6))}, 1 task Plan the trip to Brașov`, exact: true }).click();
   await visible((await panel(day(6))).getByText("Plan the trip to Brașov"));
   assert.equal(await (await panel(day(6))).getByText("Write the report").count(), 0);
 
@@ -613,7 +621,12 @@ await check("a daily task comes back tomorrow once completed", async () => {
   await checkbox("Take the vitamins").click();
   const tasks = await onServer("the next occurrence", (all) => all.filter((task) => task.title === "Take the vitamins").length === 2);
   const copies = tasks.filter((task) => task.title === "Take the vitamins").map((task) => [task.status, task.deadline, task.recurrence, task.subtasks[0]?.done]);
-  assert.deepEqual(copies.toSorted(), [["completed", day(0), "daily", true], ["pending", day(1), "daily", false]]);
+  assert.deepEqual(copies.toSorted(), [["completed", day(0), "none", true], ["pending", day(1), "daily", false]]);
+  // Ticked by mistake, unticked and ticked again: tomorrow's is there already.
+  await section("Completed tasks").getByRole("checkbox", { name: "Take the vitamins", exact: true }).click();
+  await section("Due today").getByRole("checkbox", { name: "Take the vitamins", exact: true }).click();
+  await visible(section("Completed tasks").getByRole("checkbox", { name: "Take the vitamins", exact: true }));
+  assert.equal(await checkbox("Take the vitamins").count(), 2);
   await page.waitForFunction(() => document.querySelectorAll("li input[type=checkbox]:not(:checked, [aria-label^=Subtask])").length === 5);
 });
 
@@ -720,6 +733,18 @@ await check("while the server is down, the list does not say it is empty", async
   offline = false;
 });
 
+await check("when the server stops and comes back, the page says Offline and shows no error", async () => {
+  offline = true;
+  await page.route("**/api/**", (route) => route.abort());
+  await comeBack(page);
+  await visible(page.getByText(/^Offline/));
+  assert.equal(await page.getByRole("alert").count(), 0);
+  await page.unroute("**/api/**");
+  await comeBack(page);
+  await gone(page.getByText(/^Offline/));
+  offline = false;
+});
+
 await check("the Tudor panel opens", async () => {
   await button("Ask Tudor").click();
   const panel = page.getByRole("dialog", { name: "Tudor" });
@@ -789,6 +814,48 @@ await check("import a JSON file with subtasks, and refuse a bad one", async () =
   await onServer("the notes without spaces around them", (all) => all.some((task) => task.notes === "Warm things"));
   await button("Delete Pack").click();
   await onServer("the delete", (all) => !all.some((task) => task.title === "Pack"));
+});
+
+await check("share the list with another person, first to read and then to edit", async () => {
+  const response = await fetch(`${API}/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: `guest-${EMAIL}`, password: PASSWORD }),
+  });
+  assert.equal(response.status, 201);
+  const guest: Session = await response.json();
+  const guestPage = await newBrowser({ viewport: { width: 1280, height: 900 } }, guest);
+  await guestPage.goto(APP);
+  await visible(guestPage.getByText("Nothing to do yet"));
+  const sharedList = guestPage.getByRole("button", { name: `${EMAIL}'s list`, exact: true });
+  const sharedTask = guestPage.getByRole("checkbox", { name: "Written offline", exact: true });
+  const share = async (permission: string) => {
+    await page.getByLabel("Email of the other person").fill(guest.user.email);
+    await page.getByLabel("Permission", { exact: true }).selectOption({ label: permission });
+    await button("Share list").click();
+    await visible(page.getByRole("dialog").getByRole("listitem").filter({ hasText: permission }));
+  };
+
+  await button("Share").click();
+  await share("Can only read");
+  await comeBack(guestPage);
+  await sharedList.click();
+  await visible(sharedTask);
+  assert.equal(await sharedTask.isDisabled(), true);
+  assert.equal(await guestPage.getByRole("button", { name: "Add a task", exact: true }).count(), 0);
+
+  await share("Can edit");
+  await comeBack(guestPage);
+  await sharedTask.click();
+  await onServer("the guest's tick", (all) => all.some((task) => task.title === "Written offline" && task.status === "completed"));
+
+  await guestPage.getByRole("button", { name: "My list", exact: true }).click();
+  await button(`Stop sharing with ${guest.user.email}`).click();
+  await visible(page.getByText("Only you can see this list."));
+  await comeBack(guestPage);
+  await gone(sharedList);
+  await guestPage.context().close();
+  await button("Close").click();
 });
 
 await check("log out and in again: the tasks are still there", async () => {
