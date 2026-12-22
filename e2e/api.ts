@@ -126,6 +126,23 @@ await check("no token and a bad token are refused (401)", async () => {
   assertRefused(await call("GET", `/tasks?ownerId=${ana.user.id}`, unsigned), 401);
 });
 
+await check("the handout's requests work as it writes them: your own list, and a task with only what its form asks for", async () => {
+  const { token, user } = await register("handout");
+  const bread = await call("POST", "/tasks", token, { title: "Bread", category: "Shopping", deadline: "2026-12-24" });
+  assertStatus(bread, 201);
+  const { id, createdAt, position, ...rest } = bread.body as Task;
+  const wanted = { ...makeTask(user.id, "Bread", position), category: "Shopping", deadline: "2026-12-24" };
+  assert.deepEqual({ ...rest, id, createdAt, position }, { ...wanted, id, createdAt });
+  const bank = await call("POST", "/tasks", token, { title: "Call the bank" });
+  assertStatus(bank, 201);
+  assert.deepEqual([bank.body.category, bank.body.deadline, bank.body.status], ["Personal", null, "pending"]);
+  assert.deepEqual((await call("GET", "/tasks", token)).body, [bread.body, bank.body]);
+  assertStatus(await call("PATCH", `/tasks/${id}`, token, { status: "completed" }), 200);
+  assertStatus(await call("DELETE", `/tasks/${bank.body.id}`, token), 204);
+  assert.deepEqual((await call("GET", "/tasks", token)).body, [{ ...bread.body, status: "completed" }]);
+  for (const title of ["", "   ", "x".repeat(101), undefined]) assertRefused(await call("POST", "/tasks", token, { title }), 400);
+});
+
 await check("create a task", async () => {
   milk = makeTask(ana.user.id, "Milk", 2);
   const reply = await call("POST", "/tasks", ana.token, milk);
@@ -163,8 +180,8 @@ await check("an object where a string belongs is refused (400)", async () => {
     assertRefused(await call("POST", "/tasks", ana.token, { ...task, [field]: { $ne: null } }), 400);
   }
   assertRefused(await call("PATCH", `/tasks/${milk.id}`, ana.token, { title: { $ne: null } }), 400);
-  assertRefused(await call("GET", "/tasks?ownerId[$ne]=x", ana.token), 400);
-  assertRefused(await call("GET", "/tasks", ana.token), 400);
+  assertRefused(await call("GET", `/tasks?ownerId=${ana.user.id}&ownerId=${dan.user.id}`, ana.token), 400);
+  assert.deepEqual((await call("GET", "/tasks?ownerId[$ne]=x", dan.token)).body, [], "a query for the database must not open another list");
 });
 
 await check("a bad priority, a subtask without title and an empty tag are refused (400)", async () => {

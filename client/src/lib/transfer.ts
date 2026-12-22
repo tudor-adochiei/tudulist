@@ -1,5 +1,6 @@
 import {
   CATEGORIES,
+  NEW_TASK,
   NOTES_MAX_LENGTH,
   PRIORITIES,
   RECURRENCES,
@@ -51,13 +52,22 @@ export function parseTasksFile(name: string, text: string): TaskDraft[] {
 }
 
 function parseCsvTasks(text: string): TaskDraft[] {
-  const [header = [], ...rows] = parseCsv(text);
-  const positions = findColumns(header);
+  const [firstRow = [], ...rows] = parseCsv(text, separatorOf(text));
+  const header = firstRow.map((name) => name.trim().toLowerCase());
+  if (!header.includes("title")) {
+    throw new Error(`The first row must name the columns. "title" is needed, the others can be ${COLUMNS.slice(1).join(", ")}.`);
+  }
   return rows.flatMap((cells, index) => {
     if (cells.every((cell) => cell === "")) return [];
     // The header is row 1 in a spreadsheet, so the first task is row 2.
-    return [readTask(readCells(cells, positions), index + 2)];
+    return [readTask(readCells(header, cells), index + 2)];
   });
+}
+
+/** Excel writes semicolons where the comma is the decimal sign, as in Romania. */
+function separatorOf(text: string): "," | ";" {
+  const [firstLine = ""] = text.split("\n", 1);
+  return firstLine.includes(";") ? ";" : ",";
 }
 
 function parseJsonTasks(text: string): TaskDraft[] {
@@ -77,30 +87,26 @@ function parseJson(text: string): unknown {
   }
 }
 
-function findColumns(header: string[]): Record<Column, number> {
-  const names = header.map((name) => name.trim().toLowerCase());
-  const missing = COLUMNS.find((column) => !names.includes(column));
-  if (missing) {
-    throw new Error(`The column "${missing}" is missing. The first row must be ${COLUMNS.join(",")}.`);
+/** Only the cells that say something. The rest stays as in a new task. */
+function readCells(header: string[], cells: string[]): RawTask {
+  const task: RawTask = {};
+  for (const column of COLUMNS) {
+    const text = unescapeFormula(cells[header.indexOf(column)] ?? "");
+    if (text !== "") task[column] = readCell(column, text);
   }
-  return Object.fromEntries(
-    COLUMNS.map((column) => [column, names.indexOf(column)]),
-  ) as Record<Column, number>;
+  return task;
 }
 
-function readCells(cells: string[], positions: Record<Column, number>): RawTask {
-  const read = (column: Column) => unescapeFormula(cells[positions[column]] ?? "");
-  return {
-    title: read("title"),
-    notes: read("notes"),
-    priority: read("priority"),
-    tags: parseTags(read("tags")),
-    subtasks: parseSubtaskLines(read("subtasks")),
-    category: read("category"),
-    deadline: read("deadline") || null,
-    recurrence: read("recurrence"),
-    status: read("status"),
-  };
+function readCell(column: Column, text: string): unknown {
+  if (column === "tags") return parseTags(text);
+  if (column === "subtasks") return parseSubtaskLines(text);
+  if (column === "deadline") return toIsoDate(text);
+  return text;
+}
+
+/** Excel in Romanian saves 2026-12-24 as 24.12.2026. */
+function toIsoDate(text: string): string {
+  return text.replace(/^(\d{2})\.(\d{2})\.(\d{4})$/, "$3-$2-$1");
 }
 
 /** One line for each subtask, as cellText writes them: "[x] Milk" is done, "[ ] Bread" is not. */
@@ -111,7 +117,8 @@ function parseSubtaskLines(text: string): Omit<Subtask, "id">[] {
     .map((line) => ({ title: line.replace(/^\[[x ]\] /, ""), done: line.startsWith("[x] ") }));
 }
 
-function readTask(raw: RawTask, row: number): TaskDraft {
+function readTask(given: RawTask, row: number): TaskDraft {
+  const raw = { ...NEW_TASK, ...given };
   return {
     title: readTitle("title", raw.title, row),
     notes: readNotes(raw.notes, row),
@@ -206,7 +213,7 @@ function unescapeFormula(cell: string): string {
   return /^'+[=+\-@]/.test(cell) ? cell.slice(1) : cell;
 }
 
-function parseCsv(text: string): string[][] {
+function parseCsv(text: string, separator: "," | ";"): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -221,7 +228,7 @@ function parseCsv(text: string): string[][] {
       else quoted = false;
     } else if (char === '"') {
       quoted = true;
-    } else if (char === ",") {
+    } else if (char === separator) {
       row.push(cell);
       cell = "";
     } else if (char === "\n" || char === "\r") {

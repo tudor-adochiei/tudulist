@@ -1,24 +1,27 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import type { Collection } from "mongodb";
-import type { Task } from "../../shared/types.ts";
+import { NEW_TASK, type Task } from "../../shared/types.ts";
 import { isDuplicateKey, type Collections, type TaskDocument } from "./db.ts";
 import { requirePermission } from "./shares.ts";
-import { HttpError, parseString, parseTask, parseTaskPatch } from "./validation.ts";
+import { HttpError, parseObject, parseOwnerId, parseTask, parseTaskPatch } from "./validation.ts";
 
 export function tasksRouter(collections: Collections): Router {
   const { tasks, shares } = collections;
   const router = Router();
 
   router.get("/", async (req, res) => {
-    const ownerId = parseString(req.query.ownerId, "ownerId");
+    const ownerId = parseOwnerId(req.query.ownerId, res.locals.userId);
     await requirePermission(shares, res.locals.userId, ownerId, "read");
     const documents = await tasks.find({ ownerId }).sort({ position: 1 }).toArray();
     res.json(documents.map(toTask));
   });
 
   router.post("/", async (req, res) => {
-    const task = parseTask(req.body);
-    await requirePermission(shares, res.locals.userId, task.ownerId, "edit");
+    const body = parseObject(req.body);
+    const ownerId = parseOwnerId(body.ownerId, res.locals.userId);
+    await requirePermission(shares, res.locals.userId, ownerId, "edit");
+    const task = parseTask({ ...(await startTask(tasks, ownerId)), ...body });
     res.status(201).json(toTask(await insertOnce(tasks, toDocument(task))));
   });
 
@@ -41,6 +44,18 @@ export function tasksRouter(collections: Collections): Router {
   });
 
   return router;
+}
+
+/** What a new task has when the request does not say, at the end of the list. The app says everything, because it also makes tasks offline. */
+async function startTask(tasks: Collection<TaskDocument>, ownerId: string): Promise<Omit<Task, "title">> {
+  const last = await tasks.findOne({ ownerId }, { sort: { position: -1 } });
+  return {
+    ...NEW_TASK,
+    id: randomUUID(),
+    ownerId,
+    position: (last?.position ?? 0) + 1,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 /** Throws unless the task exists and this person may change it. */

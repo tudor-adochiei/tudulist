@@ -21,7 +21,7 @@ Every point of "Project 4. List of tasks", and where to find it:
 | Complete, edit and delete a task | The tick box, the pencil and the bin. On a phone the bin is inside the edit form | [`TaskItem.tsx`](client/src/components/TaskItem.tsx) |
 | A counter of pending and completed tasks | At the top right of the list | [`ListView.tsx`](client/src/components/ListView.tsx) |
 | **Technical specifications** | | |
-| React (Vite), and our own Express 5 API: `GET`, `POST`, `PATCH` and `DELETE` on `/api/tasks` |  | [`api.ts`](client/src/lib/api.ts), [`tasks.ts`](server/src/tasks.ts) |
+| React (Vite), and our own Express 5 API: `GET`, `POST`, `PATCH` and `DELETE` on `/api/tasks` | [Try the API](#try-the-api) | [`api.ts`](client/src/lib/api.ts), [`tasks.ts`](server/src/tasks.ts) |
 | Data stored in MongoDB |  | [`db.ts`](server/src/db.ts) |
 | Drag-and-drop with `@dnd-kit`, the order saved on the server as `position` | Drag a task by the dots on its right | [`TaskList.tsx`](client/src/components/TaskList.tsx), [`position.ts`](client/src/lib/position.ts) |
 | **Constraints** | | |
@@ -35,11 +35,11 @@ Every point of "Project 4. List of tasks", and where to find it:
 | **Challenges** | | |
 | Categories, with a dropdown and colour-coded labels | The category menu in the form, and the label on each task | [`categories.ts`](client/src/lib/categories.ts) |
 | Log-in with bcrypt and JWT; people see only their own tasks | The log-in page | [`auth.ts`](server/src/auth.ts) |
-| Tasks created offline with IndexedDB, sent when the connection returns | Stop the app with Control+C, add a task in the open page, start the app again | [`localDb.ts`](client/src/lib/localDb.ts), [`sync.ts`](client/src/lib/sync.ts) |
+| Tasks created offline with IndexedDB, sent when the connection returns | Stop the app with Control+C, reload the page, add a task, start the app again and go back to the page | [`localDb.ts`](client/src/lib/localDb.ts), [`sync.ts`](client/src/lib/sync.ts), [`sw.js`](client/public/sw.js) |
 | Overdue tasks highlighted, and "Due today" on top of the list | Add a task for yesterday and one for today | [`TaskItem.tsx`](client/src/components/TaskItem.tsx), [`TaskList.tsx`](client/src/components/TaskList.tsx) |
 | **Bonus challenges** | | |
 | Recurring tasks: daily, weekly | The **No repeat** menu in the form. Completing the task adds the next one | [`recurrence.ts`](client/src/lib/recurrence.ts) |
-| Export as CSV or JSON, and import | **Import tasks**, **Export CSV** and **Export JSON**, in the menu | [`transfer.ts`](client/src/lib/transfer.ts) |
+| Export as CSV or JSON, and import | **Import tasks**, **Export CSV** and **Export JSON**, in the menu. A file to import needs only the titles, in a column called `title` | [`transfer.ts`](client/src/lib/transfer.ts) |
 | Share a list with another user, read-only or with edit permission | **Share**, in the menu | [`ShareDialog.tsx`](client/src/components/ShareDialog.tsx), [`shares.ts`](server/src/shares.ts) |
 
 We also added Tudor, subtasks, priorities, tags, notes, search, a calendar, a matrix, a focus timer, undo after a delete and dark mode, and made it [ready for quantum computers](#ready-for-quantum-computers).
@@ -173,6 +173,37 @@ This empties the database on your own computer, and you cannot undo it. Log out 
 
 ```bash
 node -e 'const { MongoClient } = require("mongodb"); (async () => { const c = await MongoClient.connect("mongodb://localhost:27017/tudulist"); await c.db().dropDatabase(); await c.close(); console.log("all accounts and tasks deleted"); })()'
+```
+
+## Try the API
+
+The page reaches the tasks only through these requests, and you can send them too, for example with Postman:
+
+| Request | What you send, as JSON | What you get |
+| --- | --- | --- |
+| `GET /api/tasks` |  | Your tasks, in their order |
+| `POST /api/tasks` | `{ "title": "Buy milk", "category": "Shopping", "deadline": "2026-12-24" }`. Only the title is needed | `201` and the new task |
+| `PATCH /api/tasks/:id` | Only what changes, such as `{ "status": "completed" }` | The changed task |
+| `DELETE /api/tasks/:id` |  | `204` |
+
+An empty title, or one over 100 characters, gets `400 Bad Request`. A request without a log-in gets `401`.
+
+On a Mac, with the app running, this makes an account for the test and keeps its log-in token until you close the Terminal window:
+
+```bash
+TOKEN=$(curl -s http://localhost:3000/api/auth/register -H "Content-Type: application/json" -d '{"email":"api@example.com","password":"parola-buna-1"}' | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).token')
+```
+
+Add a task:
+
+```bash
+curl -s http://localhost:3000/api/tasks -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"title":"Buy milk","category":"Shopping","deadline":"2026-12-24"}'
+```
+
+See your tasks:
+
+```bash
+curl -s http://localhost:3000/api/tasks -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Test it

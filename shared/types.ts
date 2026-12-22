@@ -50,8 +50,20 @@ export interface TaskFields {
 /** What the add form and an imported file produce. */
 export type TaskDraft = TaskFields & { status: Status; subtasks: Subtask[] };
 
+/** What a new task starts with, in the form, in the API and in an imported file. Only the title has to be given. */
+export const NEW_TASK: Omit<TaskDraft, "title"> = {
+  notes: "",
+  category: "Personal",
+  priority: "none",
+  tags: [],
+  deadline: null,
+  recurrence: "none",
+  status: "pending",
+  subtasks: [],
+};
+
 export interface Task extends TaskDraft {
-  /** A UUID made in the browser. */
+  /** A UUID. The app makes it in the browser, so that a task can start offline. */
   id: string;
   ownerId: string;
   position: number;

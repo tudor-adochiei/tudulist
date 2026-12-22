@@ -18,7 +18,7 @@ The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SE
 
 - `shared/types.ts`: types and constants used by both sides. The API contract lives here.
 - `server/src/`: `index.ts` starts, `app.ts` wires routes and the error handler, `db.ts` connects, then one file per resource: `auth.ts`, `tasks.ts`, `subtasks.ts`, `shares.ts`, `bot.ts`. `validation.ts` turns an unknown body into a typed value or throws a 400.
-- `client/src/lib/`: no React here. `api.ts` (fetch), `session.ts` (token), `localDb.ts` (IndexedDB), `sync.ts` (outbox), `dates.ts`, `recurrence.ts`, `position.ts`, `tags.ts`, `transfer.ts` (CSV and JSON).
+- `client/src/lib/`: no React here. `api.ts` (fetch), `session.ts` (token), `localDb.ts` (IndexedDB), `sync.ts` (outbox), `dates.ts`, `recurrence.ts`, `position.ts`, `tags.ts`, `transfer.ts` (CSV and JSON), `offline.ts` (starts the service worker, `client/public/sw.js`).
 - `client/src/hooks/`: `useTasks.ts` is the only way components read or change tasks. `useView.ts` reads the open screen from the address (`#list`, `#calendar`, `#matrix`, `#focus`).
 - `client/src/components/`: one component per file. `Workspace.tsx` holds the frame and switches between `ListView`, `CalendarView`, `MatrixView` and `FocusTimer`; the calendar and the matrix only read tasks. `TaskList.tsx` puts tasks in three sections (due today, other pending, completed). It knows which edit forms are open and keeps those tasks in place, because moving or hiding one would lose what is typed. `TaskFields.tsx` is the form for both a new task and an edit.
 
@@ -30,8 +30,8 @@ Everything but `/api/auth/*` needs `Authorization: Bearer <jwt>`. Errors are alw
 |---|---|---|
 | `POST /api/auth/register` | `{ email, password }` (password at least 8 characters) | 201 `Session`, 409 if the email is taken |
 | `POST /api/auth/login` | `{ email, password }` | 200 `Session`, 401 |
-| `GET /api/tasks?ownerId=` | | 200 `Task[]` by `position`; `ownerId` is required |
-| `POST /api/tasks` | `Task` | 201 `Task`; sending the same id again returns the stored task |
+| `GET /api/tasks` | | 200 `Task[]` by `position`: your own list, or a shared one with `?ownerId=` |
+| `POST /api/tasks` | `Task`; only `title` is required, `NEW_TASK` gives the rest | 201 `Task`; sending the same id again returns the stored task |
 | `PATCH /api/tasks/:id` | `TaskPatch` | 200 `Task` |
 | `DELETE /api/tasks/:id` | | 204, 404 |
 | `POST /api/tasks/:id/subtasks` | `Subtask` | 201 `Subtask`; sending the same id again adds nothing |
@@ -47,6 +47,8 @@ Everything but `/api/auth/*` needs `Authorization: Bearer <jwt>`. Errors are alw
 ## How changes travel
 
 Components call `useTasks`, which writes to IndexedDB and appends to the outbox, then `sync()` sends the outbox in order and reloads the list from the server. This is the only path, online or offline. The same sync also runs every 30 seconds and when the person comes back to the window. A network failure leaves the outbox alone for the next try. A 4xx drops that entry and shows its error, so one bad change cannot block the rest.
+
+The page itself also opens offline: the service worker keeps a copy of the app's files, never of the tasks. It always asks the network first, so an old copy cannot hide a new version.
 
 Send only what changed, or two people on the same task undo each other. The edit form sends the fields that differ from when it opened. Each subtask is added, ticked and deleted by its own change; only a new task carries the whole list.
 

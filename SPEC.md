@@ -40,7 +40,7 @@ A React app that shows a list of tasks. Tasks are kept in a permanent store, so 
 
 - [x] Categories `Work`, `Personal`, `Shopping`, with a dropdown and colour-coded labels
 - [x] Accounts with bcrypt and JWT; people see only their own tasks
-- [x] Offline task creation with IndexedDB, synced when the connection returns
+- [x] Offline task creation with IndexedDB, synced when the connection returns. The page also opens offline
 - [x] Overdue tasks are highlighted, and a "Due today" section sits on top of the list
 
 ## 6. Bonus challenges
@@ -92,12 +92,9 @@ Seen happening:
 
 - Tudor is a small model and can slip. In about 40 test answers he once put an overdue task after the tasks due today, although the server sends them in the right order (`bot.ts`). Clashing priorities and a list of 12 tasks did not bring it back. He also once used the English word "overdue" in a Romanian answer.
 
-Found by reading the code; confirm them before changing anything:
+By design, for now:
 
-- With two tabs open, logging in as someone else in one tab affects the other (`App.tsx`).
-- Export leaves out the creation date (`transfer.ts`).
-- Reloading the page while offline does not work, because there is no service worker.
-- Excel with Romanian settings saves CSV with semicolons, which the import refuses.
+- Export leaves out the creation date, so an imported task counts as created when you import it (`transfer.ts`).
 
 ## 10. Decisions
 
@@ -105,6 +102,8 @@ Found by reading the code; confirm them before changing anything:
 |---|---|---|
 | Storage | MongoDB | Render and Railway wipe local files on redeploy, so a JSON file would lose tasks |
 | Online and offline | One path: every change goes to IndexedDB and an outbox, then syncs | No second set of code for offline |
+| Opening the page offline | A small service worker keeps a copy of the app's files, and always asks the network first | An old copy never hides a new version |
+| Tasks from outside the app | Only the title is required, in the API and in an imported file; `NEW_TASK` has the rest | A short request or a hand-made CSV works, and the form starts with the same values |
 | Task ids | UUIDs made in the browser | A task made offline keeps its id, and sending it twice cannot duplicate it |
 | Order | `position` is a number; a moved task gets a random place around the middle of its neighbours | One `PATCH` per move, and two devices never choose the same place |
 | Changes to a task | Only what was changed is sent: the edited fields, or one subtask | Two people can work on the same task without undoing each other |

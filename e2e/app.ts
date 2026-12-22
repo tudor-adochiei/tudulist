@@ -45,7 +45,7 @@ function watched(target: Page): Page {
   target.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   target.on("console", (message) => {
     if (message.type() !== "error") return;
-    if (offline && /net::ERR_|Failed to load resource/.test(message.text())) return;
+    if (offline && /net::ERR_|Failed to load resource|\[vite\]|Vite server/.test(message.text())) return;
     problems.push(`console: ${message.text()} (${message.location().url})`);
   });
   return target;
@@ -630,11 +630,14 @@ await check("a daily task comes back tomorrow once completed", async () => {
   await page.waitForFunction(() => document.querySelectorAll("li input[type=checkbox]:not(:checked, [aria-label^=Subtask])").length === 5);
 });
 
-await check("a task added offline is kept and synced", async () => {
+await check("offline, the page still opens, and a task added there is kept and synced", async () => {
   offline = true;
   await context.setOffline(true);
+  await page.reload();
   await visible(page.getByText(/Offline/).first());
   await addTask("Written offline", { category: "Work" });
+  await page.reload();
+  await visible(checkbox("Written offline"));
   assert.equal((await serverTasks()).some((task) => task.title === "Written offline"), false);
   await context.setOffline(false);
   await gone(page.getByText(/Offline/).first());
@@ -816,6 +819,18 @@ await check("import a JSON file with subtasks, and refuse a bad one", async () =
   await onServer("the delete", (all) => !all.some((task) => task.title === "Pack"));
 });
 
+await check("import a short CSV as Excel saves it in Romania, with only some of the columns", async () => {
+  const sheet = `\uFEFFtitle;deadline;category\r\nBuy stamps;${day(6).split("-").reverse().join(".")};Shopping\r\nCall grandma;;\r\n`;
+  await page.getByLabel("Import tasks").setInputFiles({ name: "tasks.csv", mimeType: "text/csv", buffer: Buffer.from(sheet) });
+  const isNew = ({ title }: Task) => title === "Buy stamps" || title === "Call grandma";
+  const tasks = await onServer("both tasks", (all) => all.filter(isNew).length === 2);
+  const fields = tasks.filter(isNew).map((task) => [task.title, task.category, task.deadline, task.status]);
+  assert.deepEqual(fields, [["Buy stamps", "Shopping", day(6), "pending"], ["Call grandma", "Personal", null, "pending"]]);
+  await button("Delete Buy stamps").click();
+  await button("Delete Call grandma").click();
+  await onServer("the deletes", (all) => !all.some(isNew));
+});
+
 await check("share the list with another person, first to read and then to edit", async () => {
   const response = await fetch(`${API}/auth/register`, {
     method: "POST",
@@ -858,15 +873,21 @@ await check("share the list with another person, first to read and then to edit"
   await button("Close").click();
 });
 
-await check("log out and in again: the tasks are still there", async () => {
+await check("log out and in again: the tasks are still there, and another tab follows", async () => {
   const count = (await serverTasks()).length;
+  const tab = watched(await context.newPage());
+  await tab.goto(APP);
+  await visible(tab.getByRole("checkbox", { name: "Written offline", exact: true }));
   await button("Log out").click();
   await visible(button("Log in"));
+  await visible(tab.getByRole("button", { name: "Log in", exact: true }));
   assert.equal(await page.getByText("Written offline").count(), 0);
   await page.getByLabel("Email", { exact: true }).fill(EMAIL);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await button("Log in").click();
   await visible(checkbox("Written offline"));
+  await visible(tab.getByRole("checkbox", { name: "Written offline", exact: true }));
+  await tab.close();
   await page.waitForFunction((expected) => document.querySelectorAll("li input[type=checkbox]:not([aria-label^=Subtask])").length === expected, count);
 });
 

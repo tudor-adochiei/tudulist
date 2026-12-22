@@ -1,18 +1,10 @@
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { TaskDraft, TaskFields as Fields } from "../../../shared/types.ts";
+import { NEW_TASK, type TaskDraft, type TaskFields as Fields } from "../../../shared/types.ts";
 import { TaskFields } from "./TaskFields.tsx";
 
-const EMPTY: Fields = {
-  title: "",
-  notes: "",
-  category: "Personal",
-  priority: "none",
-  tags: [],
-  deadline: null,
-  recurrence: "none",
-};
+const EMPTY: Fields = { ...NEW_TASK, title: "" };
 const LABELS = {
   title: "Task",
   notes: "Notes",
@@ -30,7 +22,7 @@ export function TaskForm({ onAdd }: { onAdd: (draft: TaskDraft) => void }) {
   const opener = useRef<HTMLButtonElement>(null);
 
   function add(fields: Fields) {
-    onAdd({ ...fields, status: "pending", subtasks: [] });
+    onAdd({ ...NEW_TASK, ...fields });
     setAdded(added + 1);
   }
 

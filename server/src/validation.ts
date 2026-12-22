@@ -55,6 +55,11 @@ export function parseString(value: unknown, name: string): string {
   return value;
 }
 
+/** Whose list a request is about. When it does not say, it is the person's own. */
+export function parseOwnerId(value: unknown, userId: string): string {
+  return value === undefined ? userId : parseString(value, "ownerId");
+}
+
 /** Accepts only days that exist: "2026-02-30" is refused. */
 export function parseDate(value: unknown, name: string): string {
   const date = parseString(value, name);
