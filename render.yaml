@@ -3,6 +3,8 @@ services:
     name: tudulist-api
     runtime: node
     plan: free
+    # The closest to Romania. It cannot be changed later.
+    region: frankfurt
     buildCommand: npm ci
     startCommand: npm start -w server
     envVars:

@@ -224,10 +224,14 @@ npm run e2e
 
 You need three free accounts: MongoDB Atlas for the data, Render for the API and Netlify for the page. Sign up to Render and Netlify with your GitHub account, so that they can see this repository.
 
-1. **Atlas**: create a free database, as in [Run it](#run-it). Then, under **Network Access**, click **Add IP Address** and allow access from anywhere (`0.0.0.0/0`), so that Render can reach it. Use a strong password.
-2. **Render**: click **New**, then **Blueprint**, and pick this repository. It reads `render.yaml` and asks for two values: `MONGODB_URI` is the address from Atlas with your password in it, and `GEMINI_API_KEY` is your Gemini key. When it is done, copy the address of `tudulist-api`.
+1. **Atlas**, for the data:
+   1. [Sign up](https://www.mongodb.com/cloud/atlas/register), click **Create**, choose **M0** (the free one), **AWS** and **Frankfurt**, and click **Create** again. `render.yaml` puts the API in Frankfurt too.
+   2. Copy the password it suggests into a private note, then click **Create Database User**, **Add My Current IP Address** and **Finish and Close**.
+   3. In the left menu, under **Security**, open **Database & Network Access**, then **IP Access List**. Click **Add IP Address**, type `0.0.0.0/0` and click **Confirm**. Render's free server has no address of its own, so the database has to answer every address. The long password protects it.
+   4. On the cluster, click **Connect**, then **Drivers**. Copy the address that starts with `mongodb+srv://` into the note, and put the password in place of `<db_password>`.
+2. **Render**, for the API: open [the form for this project](https://dashboard.render.com/blueprint/new?repo=https%3A%2F%2Fgithub.com%2Ftudor-adochiei%2Ftudulist). It reads `render.yaml` and asks for two values: `MONGODB_URI` is the address from your note, and `GEMINI_API_KEY` is your Gemini key. When it is done, copy the address of `tudulist-api`.
 3. **netlify.toml**: if that address is not `https://tudulist-api.onrender.com`, open this file on GitHub, click the pencil, replace the address in `to` and commit.
-4. **Netlify**: add a new project from this repository. It reads `netlify.toml`. The address it gives you is the link to share.
+4. **Netlify**, for the page: click **Add new project**, then **Import an existing project**, and choose GitHub and this repository. It reads `netlify.toml`. The address it gives you is the link to share.
 
 Render's free server [falls asleep](https://render.com/docs/faq) after 15 minutes without visitors and needs about a minute to wake up. Open the link a minute before you show it to someone.
 
