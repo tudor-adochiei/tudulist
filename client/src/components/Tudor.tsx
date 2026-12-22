@@ -1,16 +1,26 @@
-export type Mood = "idle" | "thinking" | "happy";
+import happy from "../assets/tudor/happy.webp";
+import happyStill from "../assets/tudor/happy-still.webp";
+import hello from "../assets/tudor/hello.webp";
+import helloStill from "../assets/tudor/hello-still.webp";
+import thinking from "../assets/tudor/thinking.webp";
+import thinkingStill from "../assets/tudor/thinking-still.webp";
 
-const MOUTHS = { idle: "M42 47q8 7 16 0", thinking: "M46 50h8", happy: "M40 46q10 13 20 0z" };
+export type Mood = "hello" | "thinking" | "happy";
 
-/** A stand-in with the size and the moods of the 3D character that takes its place. */
+/** He thinks for as long as it takes. The other two play once and end with him standing still. */
+const PICTURES: Record<Mood, { moving: string; still: string }> = {
+  hello: { moving: hello, still: helloStill },
+  thinking: { moving: thinking, still: thinkingStill },
+  happy: { moving: happy, still: happyStill },
+};
+
+/** Tudor Vladimirescu as a clay figure. He does not move when the computer asks for less motion. */
 export function Tudor({ mood, className }: { mood: Mood; className: string }) {
+  const { moving, still } = PICTURES[mood];
   return (
-    <svg aria-hidden data-mood={mood} viewBox="0 0 100 100" className={className}>
-      <ellipse cx="50" cy="94" rx="27" ry="3.5" className="fill-ink/15" />
-      <rect x="22" y="12" width="56" height="82" rx="26" className="fill-brand" />
-      <path d={MOUTHS[mood]} className="fill-white/20 stroke-white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="40" cy="36" r="3.5" className="fill-white" />
-      <circle cx="60" cy="36" r="3.5" className="fill-white" />
-    </svg>
+    <picture className="contents">
+      <source media="(prefers-reduced-motion: reduce)" srcSet={still} />
+      <img src={moving} alt="" loading="lazy" className={`max-w-none ${className}`} />
+    </picture>
   );
 }

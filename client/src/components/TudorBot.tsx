@@ -5,8 +5,6 @@ import { askTudor } from "../lib/api.ts";
 import { Tudor, type Mood } from "./Tudor.tsx";
 
 const QUICK_QUESTION = "What do I have to do?";
-/** Milliseconds he stays happy after an answer. */
-const HAPPY_FOR = 2000;
 
 interface Answer {
   text: string;
@@ -42,7 +40,7 @@ interface TudorBotProps {
 /** Beside the page on a wide screen, over it on a smaller one. Closing it keeps the conversation. */
 export function TudorBot({ open, onClose }: TudorBotProps) {
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
-  const [mood, setMood] = useState<Mood>("idle");
+  const [mood, setMood] = useState<Mood>("hello");
   const [question, setQuestion] = useState("");
   const quickQuestion = useRef<HTMLButtonElement>(null);
   const conversation = useRef<HTMLDivElement>(null);
@@ -59,19 +57,13 @@ export function TudorBot({ open, onClose }: TudorBotProps) {
     conversation.current?.lastElementChild?.scrollIntoView();
   }, [open, exchanges]);
 
-  useEffect(() => {
-    if (mood !== "happy") return;
-    const timeout = setTimeout(() => setMood("idle"), HAPPY_FOR);
-    return () => clearTimeout(timeout);
-  }, [mood]);
-
   async function ask(text: string) {
     if (thinking) return;
     setMood("thinking");
     setExchanges((previous) => [...previous, { question: text, answer: null }]);
     const answer = await answerTo(text);
     setExchanges((previous) => previous.with(-1, { question: text, answer }));
-    setMood(answer.failed ? "idle" : "happy");
+    setMood(answer.failed ? "hello" : "happy");
   }
 
   function submit(event: FormEvent) {
@@ -97,18 +89,18 @@ export function TudorBot({ open, onClose }: TudorBotProps) {
     >
       {/* Tudor's stage. It has the whole panel until the first question. */}
       <div className={`relative flex min-h-0 shrink-0 basis-[min(11rem,22dvh)] flex-col items-center justify-end bg-accent-soft transition-[flex-grow] duration-500 ${started ? "" : "grow"}`}>
-        <header className="absolute inset-x-0 top-0 z-10 flex items-center justify-between py-3 pr-3 pl-5">
+        <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between py-3 pr-3 pl-5">
           <h2 className="text-lg font-semibold tracking-tight">Tudor</h2>
           <button type="button" aria-label="Close" onClick={onClose} className="button-icon hover:bg-sheet">
             <X aria-hidden className="size-5" />
           </button>
-        </header>
+        </div>
         {!started && (
           <p className="relative max-w-68 rounded-2xl bg-sheet px-4 py-3 text-center text-[0.9375rem] leading-relaxed text-balance after:absolute after:-bottom-1.5 after:left-1/2 after:size-4 after:-translate-x-1/2 after:rotate-45 after:rounded-br-sm after:bg-sheet">
             Ask me what comes first. I only look at your own pending tasks.
           </p>
         )}
-        <Tudor mood={mood} className={`size-[min(15rem,30dvh)] shrink-0 origin-bottom transition-transform duration-500 ${started ? "scale-70" : ""}`} />
+        <Tudor mood={mood} className={`h-[min(17rem,34dvh)] shrink-0 origin-bottom transition-transform duration-500 ${started ? "scale-65" : ""}`} />
       </div>
 
       <div ref={conversation} aria-live="polite" className={`min-h-0 basis-0 overflow-y-auto overscroll-contain transition-[flex-grow] duration-500 ${started ? "grow" : ""}`}>

@@ -137,7 +137,7 @@ export function AuthPage({ onSession }: { onSession: (session: Session) => void 
 /** The blue side: what the app is, and what it looks like. A phone gets only the words. */
 function Welcome() {
   return (
-    <header className="relative overflow-hidden px-5 pt-5 pb-7 text-white md:flex md:flex-col md:p-10 lg:p-14">
+    <header className="relative overflow-hidden px-5 pt-5 pb-7 text-white md:flex md:flex-col md:px-10 md:py-[min(3.5rem,5dvh)] lg:px-14">
       <svg
         aria-hidden
         viewBox="7 9 19 15"
@@ -153,10 +153,10 @@ function Welcome() {
         <Logo className="size-7 fill-white stroke-frame" />
         tudulist
       </p>
-      <p className="relative mt-5 max-w-[21ch] text-2xl leading-[1.12] font-semibold tracking-tight text-balance md:mt-auto md:text-[clamp(1.75rem,3.4vw,3rem)]">
+      <p className="relative mt-5 max-w-[21ch] text-2xl leading-[1.12] font-semibold tracking-tight text-balance md:mt-auto md:text-[clamp(1.75rem,min(3.4vw,6dvh),3rem)]">
         Your tasks in one list, and Tudor to tell you what to do next.
       </p>
-      <AppPicture className="relative mt-10 mb-auto max-w-md max-md:hidden" />
+      <AppPicture className="relative mt-[min(2.5rem,4dvh)] mb-auto max-w-md max-md:hidden" />
     </header>
   );
 }

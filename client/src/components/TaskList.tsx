@@ -16,9 +16,9 @@ import { PRIORITIES, type Task } from "../../../shared/types.ts";
 import type { TaskStore } from "../hooks/useTasks.ts";
 import { today } from "../lib/dates.ts";
 import { positionBetween } from "../lib/position.ts";
-import { TudorFace } from "./Logo.tsx";
 import { TaskItem } from "./TaskItem.tsx";
 import type { Filter, Sort } from "./Toolbar.tsx";
+import { Tudor } from "./Tudor.tsx";
 
 const NO_DEADLINE = "9999-12-31";
 
@@ -145,8 +145,8 @@ export function TaskList({ store, canEdit, filter, sort, search, onDelete }: Tas
 
 function Empty({ text }: { text: string }) {
   return (
-    <div className="flex flex-col items-center gap-4 px-4 py-16 text-center text-ink-soft">
-      <TudorFace className="size-14 fill-accent-soft stroke-accent" />
+    <div className="flex flex-col items-center gap-4 px-4 py-10 text-center text-ink-soft">
+      <Tudor mood="hello" className="h-44" />
       <p>{text}</p>
     </div>
   );

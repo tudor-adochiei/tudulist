@@ -21,7 +21,7 @@
 
   /* Brand fills carry white text; accent is the same blue as text. */
   --color-brand: light-dark(#2440f0, #4259f5);
-  --color-brand-strong: light-dark(#1830c4, #5269ff);
+  --color-brand-strong: light-dark(#1830c4, #4f66fb);
   --color-accent: light-dark(#2440f0, #a6b2ff);
   --color-accent-soft: light-dark(#ebeeff, #181e4a);
 

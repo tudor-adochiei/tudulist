@@ -1,7 +1,7 @@
 import { CalendarDays, Flag } from "lucide-react";
 import type { Category } from "../../../shared/types.ts";
 import { CATEGORY_COLOURS } from "../lib/categories.ts";
-import { TudorFace } from "./Logo.tsx";
+import { Tudor } from "./Tudor.tsx";
 
 interface PictureTask {
   title: string;
@@ -28,9 +28,11 @@ export function AppPicture({ className }: { className: string }) {
           <PictureRow key={task.title} {...task} />
         ))}
       </div>
-      <div className="relative -mt-6 mr-[-4%] ml-auto flex w-[88%] gap-3 rounded-2xl rounded-tl-md bg-ink p-4 text-sheet shadow-raised motion-safe:animate-enter motion-safe:[animation-delay:800ms] motion-safe:[animation-fill-mode:both]">
-        <TudorFace className="size-9 shrink-0 fill-brand stroke-white" />
-        <p className="text-[0.9375rem] leading-snug">Two down. Now study for the maths test: it is due today and has high priority.</p>
+      <div className="-mt-7 -mr-[18%] ml-[6%] flex items-end">
+        <p className="relative mb-5 min-w-0 flex-1 rounded-2xl bg-ink p-4 text-[0.9375rem] leading-snug text-sheet shadow-raised after:absolute after:-right-1.5 after:bottom-5 after:size-4 after:rotate-45 after:rounded-tr-sm after:bg-ink motion-safe:animate-enter motion-safe:[animation-delay:800ms] motion-safe:[animation-fill-mode:both]">
+          Two down. Now study for the maths test: it is due today and has high priority.
+        </p>
+        <Tudor mood="hello" className="-mt-32 h-52 shrink-0 lg:-mt-52 lg:h-72" />
       </div>
     </div>
   );

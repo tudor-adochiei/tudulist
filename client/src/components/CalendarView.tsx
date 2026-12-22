@@ -3,8 +3,8 @@ import { useState } from "react";
 import type { Task } from "../../../shared/types.ts";
 import { CATEGORY_COLOURS, CATEGORY_DOTS } from "../lib/categories.ts";
 import { addDays, formatFullDay, today } from "../lib/dates.ts";
-import { TudorFace } from "./Logo.tsx";
 import { PriorityFlag } from "./PriorityFlag.tsx";
+import { TudorFace } from "./TudorFace.tsx";
 import { ViewHeader } from "./ViewHeader.tsx";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -93,21 +93,23 @@ function Day({ day, now, outside, chosen, onChoose, tasks }: DayProps) {
   return (
     <button
       type="button"
-      aria-label={`${formatFullDay(day)}, ${countOf(tasks, now)}`}
       aria-current={isToday ? "date" : undefined}
       aria-pressed={chosen}
       onClick={onChoose}
       className="absolute inset-0 flex flex-col gap-0.5 rounded-lg p-1 text-left text-xs leading-4.5 transition-colors hover:bg-fill focus-visible:z-1 aria-pressed:inset-ring-2 aria-pressed:inset-ring-accent @max-lg:items-center @max-lg:justify-center"
     >
-      <span className="flex items-center justify-between text-sm leading-6 tabular-nums">
+      <span className="sr-only">
+        {formatFullDay(day)}, {countOf(tasks, now)}
+      </span>
+      <span aria-hidden className="flex items-center justify-between text-sm leading-6 tabular-nums">
         <span
           className={`rounded-md px-1.5 ${isToday ? "min-w-6 bg-brand text-center font-semibold text-white" : outside ? "text-ink-soft" : "font-medium"}`}
         >
           {Number(day.slice(8))}
         </span>
-        {tasks.some((task) => isOverdue(task, now)) && <CircleAlert aria-hidden className="mr-1.5 size-3.5 text-danger @max-lg:hidden" />}
+        {tasks.some((task) => isOverdue(task, now)) && <CircleAlert className="mr-1.5 size-3.5 text-danger @max-lg:hidden" />}
       </span>
-      <span className="flex h-3 items-center gap-1 text-[0.6875rem] font-medium text-ink-soft @lg:hidden">
+      <span aria-hidden className="flex h-3 items-center gap-1 text-[0.6875rem] font-medium text-ink-soft @lg:hidden">
         {shown.map((task) => (
           <span key={task.id} className={`size-1.75 ${dotStyle(task, now)}`} />
         ))}
@@ -136,7 +138,7 @@ function Agenda({ day, now, tasks }: { day: string; now: string; tasks: Task[] }
       </h2>
       {tasks.length === 0 ? (
         <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-ink-soft">
-          <TudorFace className="size-12 fill-accent-soft stroke-accent" />
+          <TudorFace className="size-14" />
           <p>A free day. Nothing is due.</p>
         </div>
       ) : (

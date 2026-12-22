@@ -1,7 +1,7 @@
 import { CalendarDays, Grid2x2, ListChecks, Timer, type LucideIcon } from "lucide-react";
 import type { Ref } from "react";
 import { addressOf, VIEWS, type View } from "../hooks/useView.ts";
-import { TudorFace } from "./Logo.tsx";
+import { TudorFace } from "./TudorFace.tsx";
 
 const ICONS: Record<View, LucideIcon> = { List: ListChecks, Calendar: CalendarDays, Matrix: Grid2x2, Focus: Timer };
 
@@ -45,7 +45,7 @@ export function Navigation({ view, tudorOpen, tudorButton, onTudor }: Navigation
           onClick={onTudor}
           className={`${ITEM} ${tudorOpen ? CHOSEN : ""}`}
         >
-          <TudorFace className="size-5 fill-brand stroke-white md:fill-white md:stroke-frame" />
+          <TudorFace className="-m-0.5 size-6" />
           <span>
             <span className="max-md:hidden">Ask </span>Tudor
           </span>
