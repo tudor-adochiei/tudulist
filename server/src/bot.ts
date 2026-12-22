@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError, GoogleGenAI, ThinkingLevel, type GenerateContentResponse } from "@google/genai";
 import { Router } from "express";
 import type { Collection } from "mongodb";
 import { QUESTION_MAX_LENGTH, type BotAnswer, type BotQuestion } from "../../shared/types.ts";
@@ -44,45 +44,42 @@ function userMessage({ question, today }: BotQuestion, tasks: TaskDocument[]): s
   return `Today is ${today}.\n\nPending tasks:\n${list}\n\nQuestion: ${question}`;
 }
 
-async function askClaude(content: string): Promise<Anthropic.Message> {
-  return new Anthropic().messages.create({
-    model: "claude-haiku-5-5",
-    max_tokens: 16000,
-    output_config: { effort: "low" },
-    system: SYSTEM_PROMPT,
-    messages: [{ role: "user", content }],
+function requireApiKey(): string {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new HttpError(503, "Tudor has no API key on the server");
+  return apiKey;
+}
+
+/** Not the SDK's newer interactions.create(): its errors have no exported type and hide the reason. */
+async function askGemini(apiKey: string, contents: string): Promise<GenerateContentResponse> {
+  return new GoogleGenAI({ apiKey }).models.generateContent({
+    model: "gemini-3.5-flash-lite",
+    contents,
+    config: {
+      systemInstruction: SYSTEM_PROMPT,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+    },
   });
 }
 
-function replyText(message: Anthropic.Message): string {
-  if (message.stop_reason === "refusal") {
-    throw new HttpError(502, "Tudor can't answer that. Try asking about your tasks");
-  }
-  const text = message.content
-    .flatMap((block) => (block.type === "text" ? [block.text] : []))
-    .join("")
-    .trim();
-  if (!text) throw new HttpError(502, "Tudor had no answer. Ask again");
+function replyText(response: GenerateContentResponse): string {
+  const text = response.text?.trim();
+  if (!text) throw new HttpError(502, "Tudor had no answer. Ask in other words");
   return text;
 }
 
 function toHttpError(error: unknown): unknown {
-  if (
-    error instanceof Anthropic.CredentialsError ||
-    error instanceof Anthropic.AuthenticationError ||
-    error instanceof Anthropic.PermissionDeniedError
-  ) {
-    return new HttpError(503, "Tudor has no working API key on the server");
-  }
-  if (error instanceof Anthropic.RateLimitError) {
-    return new HttpError(429, "Tudor has too many questions right now. Try again in a minute");
-  }
-  if (error instanceof Anthropic.APIConnectionError) {
-    return new HttpError(502, "The server could not reach Tudor. Try again");
-  }
-  if (error instanceof Anthropic.APIError) {
+  if (error instanceof ApiError) {
+    if (error.status === 429) {
+      return new HttpError(429, "Tudor has reached his free limit. Try again in a minute, or tomorrow if that does not help");
+    }
+    if (error.status < 500) {
+      return new HttpError(503, "Tudor is not set up right on the server. The server log says why");
+    }
     return new HttpError(502, "Tudor could not answer right now. Try again");
   }
+  // fetch throws a TypeError when Google cannot be reached.
+  if (error instanceof TypeError) return new HttpError(502, "The server could not reach Tudor. Try again");
   return error;
 }
 
@@ -91,13 +88,14 @@ export function botRouter(tasks: Collection<TaskDocument>): Router {
 
   router.post("/", async (req, res) => {
     const question = parseQuestion(req.body);
+    const apiKey = requireApiKey();
     const ownerId: string = res.locals.userId;
     const pending = await tasks.find({ ownerId, status: "pending" }).sort({ position: 1 }).toArray();
-    const message = await askClaude(userMessage(question, pending)).catch((error: unknown) => {
-      console.error("The call to Claude failed:", error);
+    const response = await askGemini(apiKey, userMessage(question, pending)).catch((error: unknown) => {
+      console.error("The call to Gemini failed:", error);
       throw toHttpError(error);
     });
-    const answer: BotAnswer = { reply: replyText(message) };
+    const answer: BotAnswer = { reply: replyText(response) };
     res.json(answer);
   });
 

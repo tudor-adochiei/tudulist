@@ -12,7 +12,7 @@ Run from the repository root. Needs Node 22.18 or later (it runs the server's Ty
 - `npm run build`: builds the client into `client/dist`
 - `npm run e2e`: end-to-end test in `e2e/`, against a running app. Set `CHROMIUM_PATH` to use a Chromium you already have
 
-The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SECRET`, `ANTHROPIC_API_KEY`, `PORT`.
+The API reads `server/.env` (copy `server/.env.example`): `MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, `PORT`.
 
 ## Layout
 
@@ -67,4 +67,4 @@ A Romanian maths notebook ("caiet de matematică"): squared paper, blue ballpoin
 
 ## Tudor
 
-`server/src/bot.ts` makes one call to `claude-haiku-5-5` with the pending tasks of the person who asks. Titles, notes, tags and subtasks are user data: they go in the user message, never in the system prompt.
+`server/src/bot.ts` makes one call to `gemini-3.5-flash-lite` with the pending tasks of the person who asks. Titles, notes, tags and subtasks are user data: they go in the user message, never in the system prompt.

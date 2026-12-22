@@ -16,11 +16,7 @@ npm install
 cp server/.env.example server/.env
 ```
 
-Fill in `server/.env`. Tudor also needs access to the Claude API:
-
-```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-```
+Fill in `server/.env`. `GEMINI_API_KEY` is for Tudor: create a free key at https://aistudio.google.com/apikey. The rest of the app works without it.
 
 ```bash
 npm run dev
@@ -45,6 +41,6 @@ npm run e2e
 ## Deploy it
 
 1. **MongoDB Atlas**: create a free cluster and a database user, then copy the connection string. Render's free plan has no fixed address, so allow access from anywhere (`0.0.0.0/0`) and use a strong password.
-2. **Render**: choose New, then Blueprint, and pick this repository. It reads `render.yaml` and asks for `MONGODB_URI` and `ANTHROPIC_API_KEY`.
+2. **Render**: choose New, then Blueprint, and pick this repository. It reads `render.yaml` and asks for `MONGODB_URI` and `GEMINI_API_KEY`. Google's [terms](https://aistudio.google.com/docs/terms) allow the free tier for your own tests, but an app offered to people in the EU, Switzerland or the UK needs a key from a project with billing turned on.
 3. **netlify.toml**: replace the address in `to` with the one Render gave your API, and push.
 4. **Netlify**: add a new project from this repository. It reads `netlify.toml`. The address it gives you is the link to share.

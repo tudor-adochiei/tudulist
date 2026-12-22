@@ -60,7 +60,7 @@ Tudor reads your pending tasks and tells you what to do, using a small LLM.
 - [ ] Tudor talks only about tasks that exist and never invents one
 - [x] Tudor sees each task's priority, notes, tags and unfinished subtasks
 - [x] The model is called from the Express API, so the key never reaches the browser
-- [x] Model: Claude Haiku 5.5 (`claude-haiku-5-5`), the small and cheap Claude model
+- [x] Model: Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`), a small Google model with a free tier
 
 ## 8. TickTick-style features
 
