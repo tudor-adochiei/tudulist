@@ -116,6 +116,8 @@ const button = (name: string) => page.getByRole("button", { name, exact: true })
 const open = (screen: string) => page.getByRole("link", { name: screen, exact: true }).click();
 const checkbox = (title: string) => page.getByRole("checkbox", { name: title, exact: true });
 const item = (title: string) => page.getByRole("listitem").filter({ has: checkbox(title) });
+/** A part of the list, by its heading. */
+const section = (heading: string) => page.locator("section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) });
 const visible = (target: Locator) => target.waitFor({ state: "visible" });
 const gone = (target: Locator) => target.waitFor({ state: "detached" });
 
@@ -178,7 +180,7 @@ await check("log-in page, then create an account", async () => {
   session = await response.json();
 });
 
-await check("an empty title is refused in the form", async () => {
+await check("an empty title, and one over 100 characters, are refused in the form", async () => {
   const field = page.getByLabel("Task", { exact: true });
   await visible(page.getByText("Nothing to do yet"));
   await openAddForm();
@@ -186,6 +188,10 @@ await check("an empty title is refused in the form", async () => {
   await visible(page.getByText("Write what you have to do."));
   await field.fill("   ");
   await button("Add task").click();
+  await field.fill("a".repeat(101));
+  await visible(page.getByText("101/100"));
+  await button("Add task").click();
+  await visible(page.getByText("Use at most 100 characters."));
   assert.equal(await page.getByRole("listitem").getByRole("checkbox").count(), 0);
   assert.equal((await serverTasks()).length, 0);
 });
@@ -205,9 +211,22 @@ await check("a task due today is under Due today, a late one says Overdue", asyn
   await visible(heading);
   const first = heading.locator("xpath=following::li[1]");
   await visible(first.getByRole("checkbox", { name: "Write the report", exact: true }));
-  await visible(item("Call the bank").getByText("Overdue"));
+  const overdue = item("Call the bank").getByText("Overdue");
+  await visible(overdue);
+  const background = (target: Locator) => target.evaluate((element) => getComputedStyle(element).backgroundColor);
+  assert.notEqual(await background(overdue), await background(item("Write the report").getByText("Today")), "the overdue date has no colour of its own");
   assert.equal(await item("Plan the trip").getByText("Overdue").count(), 0);
   assert.equal(await item("Write the report").first().getByText("Overdue").count(), 0);
+});
+
+await check("every task shows its edit, delete and drag buttons without pointing at it", async () => {
+  await page.mouse.move(0, 0);
+  for (const title of ["Buy milk", "Write the report", "Plan the trip", "Call the bank"]) {
+    for (const action of ["Edit", "Delete", "Reorder"]) {
+      const opacity = await button(`${action} ${title}`).evaluate((element) => getComputedStyle(element).opacity);
+      assert.equal(opacity, "1", `${action} ${title} is hidden`);
+    }
+  }
 });
 
 await check("completing a task changes the counter and strikes it through", async () => {
@@ -219,6 +238,10 @@ await check("completing a task changes the counter and strikes it through", asyn
   await visible(page.getByText("1 completed"));
   assert.equal(await checkbox("Buy milk").isChecked(), true);
   assert.equal(await isStruckThrough("Buy milk"), true);
+  const faded = await item("Buy milk").getByText("Shopping").evaluate((label) => getComputedStyle(label.closest("div.grayscale") ?? label).filter);
+  assert.equal(faded, "grayscale(1)");
+  await visible(section("Completed tasks").getByRole("checkbox", { name: "Buy milk", exact: true }));
+  assert.equal(await section("Completed tasks").getByRole("checkbox").count(), 1);
   await onServer("Buy milk completed", (all) => all.some((task) => task.title === "Buy milk" && task.status === "completed"));
 });
 
@@ -290,19 +313,23 @@ await check("subtasks: add, tick and delete", async () => {
       return isDeepStrictEqual(task?.subtasks.map(({ title, done }) => [title, done]), expected);
     });
   const field = page.getByLabel("New subtask for Study maths");
-  await button("Add a subtask to Study maths").click();
+  await button("Edit Study maths").click();
   await field.fill("Exercise 1");
   await page.keyboard.press("Enter");
   await visible(checkbox("Subtask Exercise 1"));
+  assert.equal(await field.inputValue(), "");
+  // Typed but not added: Save adds it too.
   await field.fill("Exercise 2");
-  await button("Done").click();
+  await button("Save").click();
   await saved("two subtasks", [["Exercise 1", false], ["Exercise 2", false]]);
   // The page has not seen this tick when it sends its own.
   const study = (await serverTasks()).find((task) => task.title === "Study maths")!;
   await changeElsewhere(`/tasks/${study.id}/subtasks/${study.subtasks[1]!.id}`, { done: true });
   await checkbox("Subtask Exercise 1").click();
   await saved("one tick from each device", [["Exercise 1", true], ["Exercise 2", true]]);
+  await button("Edit Study maths").click();
   await button("Delete subtask Exercise 2").click();
+  await button("Cancel").click();
   await saved("the deleted subtask", [["Exercise 1", true]]);
 });
 
@@ -317,10 +344,21 @@ await check("search looks in titles, notes, tags and subtasks", async () => {
   }
 });
 
+await check("a new task is shown even if the search would hide it", async () => {
+  const search = page.getByLabel("Search tasks");
+  await search.fill("maths");
+  await gone(checkbox("Call the bank"));
+  await addTask("Sleep early");
+  assert.equal(await search.inputValue(), "");
+  await button("Delete Sleep early").click();
+  await gone(checkbox("Sleep early"));
+  await onServer("the delete", (all) => !all.some((task) => task.title === "Sleep early"));
+});
+
 await check("sort by priority", async () => {
   await page.getByLabel("Sort by").selectOption({ label: "Priority" });
   await assertOrder("high before none", ["Study maths", "Write the report"]);
-  await assertOrder("medium before none", ["Plan the trip to Brașov", "Buy milk", "Call the bank"]);
+  await assertOrder("medium before none, completed last", ["Plan the trip to Brașov", "Call the bank", "Buy milk"]);
   await page.getByLabel("Sort by").selectOption({ label: "My order" });
 });
 
@@ -335,6 +373,19 @@ await check("a deleted task can be put back exactly as it was", async () => {
   await visible(checkbox("Subtask Exercise 1"));
   await gone(button("Undo"));
   await onServer("the same task", (all) => all.some((task) => isDeepStrictEqual(task, before)));
+});
+
+await check("a task deleted from its edit form comes back closed, and the focus stays on the page", async () => {
+  const focused = () => page.evaluate(() => document.activeElement?.tagName);
+  await button("Edit Study maths").click();
+  await page.getByLabel("Edit task", { exact: true }).fill("Study something else");
+  await button("Delete task").click();
+  await gone(checkbox("Study maths"));
+  assert.equal(await focused(), "MAIN");
+  await button("Undo").click();
+  await visible(button("Edit Study maths"));
+  assert.equal(await button("Save").count(), 0);
+  assert.equal(await focused(), "MAIN");
 });
 
 await check("the calendar and the matrix show a task in its place", async () => {
@@ -417,22 +468,22 @@ await check("saving an edit sends only what changed, so a change from another de
 
 await check("an open edit form keeps its text when the sections change", async () => {
   const field = page.getByLabel("Edit task", { exact: true });
-  await visible(page.getByRole("heading", { name: "Other tasks" }));
+  await visible(page.getByRole("heading", { name: "Other pending tasks" }));
   await button("Edit Call the bank").click();
   await field.fill("Call the bank again");
-  // The only task due today: without it, "Other tasks" is called "Tasks".
+  // The only task due today: without it, "Other pending tasks" is called "Pending tasks".
   await checkbox("Write the report").click();
-  await visible(page.getByRole("heading", { name: "Tasks", exact: true }));
+  await visible(page.getByRole("heading", { name: "Pending tasks", exact: true }));
   assert.equal(await field.inputValue(), "Call the bank again");
   await button("Cancel").click();
   await checkbox("Write the report").click();
-  await visible(page.getByRole("heading", { name: "Other tasks" }));
+  await visible(page.getByRole("heading", { name: "Other pending tasks" }));
 });
 
 await check("a task keeps its place and its typed text until its edit form closes", async () => {
   const notes = page.getByLabel("Edit notes", { exact: true });
   const search = page.getByLabel("Search tasks");
-  const dueToday = page.locator("section").filter({ has: page.getByRole("heading", { name: "Due today" }) });
+  const dueToday = section("Due today");
 
   // Ticked before saving: a completed task is not due any more.
   await button("Edit Write the report").click();
@@ -510,6 +561,8 @@ await check("the timer keeps running on the other screens", async () => {
   await page.waitForTimeout(1200);
   const second = await secondsLeft(pill);
   assert.ok(second < first, `the timer stood still at ${second} seconds`);
+  await button("Pause").click();
+  await visible(button("Start"));
   await pill.click();
   const onFocusScreen = await secondsLeft(page.getByRole("timer"));
   assert.ok(second - onFocusScreen >= 0 && second - onFocusScreen <= 2, `${second} seconds in the list, ${onFocusScreen} on the Focus screen`);
@@ -552,9 +605,9 @@ await check("reorder with the keyboard, and the order survives a reload", async 
 
 await check("a daily task comes back tomorrow once completed", async () => {
   await addTask("Take the vitamins", { category: "Personal", deadline: day(0), repeats: "Daily" });
-  await button("Add a subtask to Take the vitamins").click();
+  await button("Edit Take the vitamins").click();
   await page.getByLabel("New subtask for Take the vitamins").fill("With water");
-  await button("Done").click();
+  await button("Save").click();
   await checkbox("Subtask With water").click();
   await onServer("the finished subtask", (all) => all.some((task) => task.subtasks.some(({ done }) => done)));
   await checkbox("Take the vitamins").click();
@@ -607,12 +660,12 @@ await check("on a phone the tasks start on the first screen, above the tab bar",
   await phone.touchscreen.tap(40, 500);
   await phoneButton("Log out").waitFor({ state: "hidden" });
 
-  // No pointing on a touch screen, so what a mouse finds in the row is in the edit form.
+  // A phone's row has no room for the delete button, so it is only in the edit form.
   const title = await first.getAttribute("aria-label");
   assert.equal(await phoneButton(`Delete ${title}`).isVisible(), false);
+  await visible(phoneButton(`Reorder ${title}`));
   await phoneButton(`Edit ${title}`).tap();
   await visible(phoneButton("Delete task"));
-  await visible(phoneButton(`Add a subtask to ${title}`));
   await phone.context().close();
 });
 
@@ -654,6 +707,17 @@ await check("while the server is slow, the list says it is loading, not that it 
   await visible(slow.getByRole("checkbox", { name: "Written offline", exact: true }));
   assert.equal(await slow.getByText("Loading your tasks").count(), 0);
   await slow.context().close();
+});
+
+await check("while the server is down, the list does not say it is empty", async () => {
+  const other = await newBrowser({});
+  await other.route("**/api/**", (route) => route.abort());
+  offline = true;
+  await other.goto(APP);
+  await visible(other.getByText("Your tasks could not be loaded."));
+  assert.equal(await other.getByText("Nothing to do yet").count(), 0);
+  await other.context().close();
+  offline = false;
 });
 
 await check("the Tudor panel opens", async () => {

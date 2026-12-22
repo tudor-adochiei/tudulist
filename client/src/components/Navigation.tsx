@@ -21,7 +21,7 @@ export function Navigation({ view, tudorOpen, tudorButton, onTudor }: Navigation
   return (
     <nav
       aria-label="Views"
-      className="max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:bg-linear-to-t max-md:from-sheet max-md:from-40% max-md:px-3 max-md:pt-10 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:[--focus:white]"
+      className="max-md:pointer-events-none max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:bg-linear-to-t max-md:from-sheet max-md:from-40% max-md:px-3 max-md:pt-6 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:[--focus:white]"
     >
       <div className="flex max-md:pointer-events-auto max-md:rounded-full max-md:border max-md:border-line max-md:bg-raised max-md:p-1 max-md:shadow-raised md:flex-col md:gap-0.5">
         {VIEWS.map((name) => {

@@ -115,23 +115,11 @@
   }
 
   .button-icon {
-    @apply grid size-11 shrink-0 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-fill hover:text-ink md:size-9;
+    @apply grid size-11 shrink-0 place-items-center rounded-xl text-ink-soft transition-colors hover:bg-ink/6 hover:text-ink md:size-9;
   }
 
   .menu-item {
     @apply flex h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-[0.9375rem] font-medium text-frame-soft transition-colors hover:bg-white/10 hover:text-white aria-[current=true]:bg-white/15 aria-[current=true]:text-white md:h-9 md:text-sm;
-  }
-
-  /* A button on a list row, seen while its row is pointed at or focused. A touch screen always shows it. */
-  .row-action {
-    @media (hover: hover) {
-      opacity: 0;
-    }
-
-    :is(li:hover, li:focus-within) > &,
-    :is(li:hover, li:focus-within) > * > & {
-      opacity: 1;
-    }
   }
 
   .field {

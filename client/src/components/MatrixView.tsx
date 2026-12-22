@@ -114,7 +114,7 @@ function Deadline({ date, overdue }: { date: string; overdue: boolean }) {
   return (
     <p className={`shrink-0 text-sm ${overdue ? "font-medium text-danger" : "text-ink-soft"}`}>
       {overdue && <CircleAlert aria-hidden className="mr-1 inline size-3.5 align-[-0.125em]" />}
-      {overdue && "Overdue, "}
+      {overdue && "Overdue: "}
       {formatDeadline(date)}
     </p>
   );

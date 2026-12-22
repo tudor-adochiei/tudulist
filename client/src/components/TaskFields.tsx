@@ -34,7 +34,7 @@ interface TaskFieldsProps {
 
 function titleProblem(title: string): string | null {
   if (title === "") return "Write what you have to do.";
-  if (title.length > TITLE_MAX_LENGTH) return `Keep it under ${TITLE_MAX_LENGTH + 1} characters.`;
+  if (title.length > TITLE_MAX_LENGTH) return `Use at most ${TITLE_MAX_LENGTH} characters.`;
   return null;
 }
 

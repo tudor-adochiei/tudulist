@@ -40,10 +40,17 @@ const NO_MATCHES: Record<Filter, string> = {
   completed: "Nothing completed yet. Tick a task when it is done.",
 };
 
+type SectionKey = "today" | "pending" | "completed";
+
+function sectionOf(task: Task): SectionKey {
+  if (task.status === "completed") return "completed";
+  return task.deadline === today() ? "today" : "pending";
+}
+
 /** An open edit form: its task as it was when the form opened, and the section it was in. */
 interface OpenForm {
   task: Task;
-  dueToday: boolean;
+  section: SectionKey;
 }
 
 interface TaskListProps {
@@ -71,17 +78,14 @@ export function TaskList({ store, canEdit, filter, sort, search, onDelete }: Tas
   const visible = store.tasks
     .filter((task) => formOf(task) || ((filter === "all" || task.status === filter) && matches(task, search)))
     .toSorted((a, b) => COMPARE[sort](placedAs(a), placedAs(b)));
-  const isDueToday = (task: Task) => formOf(task)?.dueToday ?? (task.status === "pending" && task.deadline === today());
-  const dueToday = visible.filter(isDueToday);
+  const inSection = (key: SectionKey) => visible.filter((task) => (formOf(task)?.section ?? sectionOf(task)) === key);
+  const dueToday = inSection("today");
   // The key is not the heading: when a key changes, React rebuilds the section and loses what is typed in it.
-  const sections = [
+  const sections: { key: SectionKey; heading: string; tasks: Task[] }[] = [
     { key: "today", heading: "Due today", tasks: dueToday },
-    {
-      key: "others",
-      heading: dueToday.length > 0 ? "Other tasks" : "Tasks",
-      tasks: visible.filter((task) => !isDueToday(task)),
-    },
-  ].filter((section) => section.tasks.length > 0);
+    { key: "pending", heading: dueToday.length > 0 ? "Other pending tasks" : "Pending tasks", tasks: inSection("pending") },
+    { key: "completed", heading: "Completed tasks", tasks: inSection("completed") },
+  ];
 
   // Neighbours come from the full list, so tasks hidden by the filter keep their place.
   function move({ active, over }: DragEndEvent) {
@@ -107,7 +111,7 @@ export function TaskList({ store, canEdit, filter, sort, search, onDelete }: Tas
   }
   if (visible.length === 0) return <Empty text={search.trim() ? "No task matches this search." : NO_MATCHES[filter]} />;
 
-  return sections.map(({ key, heading, tasks }) => (
+  return sections.filter(({ tasks }) => tasks.length > 0).map(({ key, heading, tasks }) => (
     <section key={key} className={`mt-4 px-3 pt-3 ${key === "today" ? "rounded-2xl bg-accent-soft pb-1" : ""}`}>
       <div className="flex items-baseline gap-2 pb-1">
         <h2 className="font-semibold">{heading}</h2>
@@ -124,7 +128,7 @@ export function TaskList({ store, canEdit, filter, sort, search, onDelete }: Tas
                 canEdit={canEdit}
                 canReorder={canEdit && sort === "position"}
                 opened={formOf(task)?.task}
-                onOpen={() => setOpenForms([...openForms, { task, dueToday: isDueToday(task) }])}
+                onOpen={() => setOpenForms([...openForms, { task, section: key }])}
                 onClose={() => closeForm(task)}
                 onDelete={() => {
                   closeForm(task);
